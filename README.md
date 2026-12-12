@@ -12,3 +12,5 @@ This folder is the whole site: the app (`app/`) plus a small server function
    Leave the address blank when you open the app from the Netlify site.
 
 Each deploy uses 15 Netlify credits. Syncing uses web requests and bandwidth (about 20 credits per GB).
+
+The sync key (SYNC_KEY) is read when the site is deployed, so redeploy after changing it.
