@@ -1545,7 +1545,7 @@ function mergeRooms(){const L=msList();if(L.length<2)return;const pc=window.poly
 const SYK='fs:sync',SYDK='fs:sydel',LJ={};let SYB=false,SYT=0;
 const syCfg=()=>{try{return JSON.parse(localStorage.getItem(SYK)||'null')}catch(e){return null}},syOn=()=>{const c=syCfg();return!!(c&&c.key)};
 const syBase=()=>{const c=syCfg()||{};let u=(c.url||'').trim().replace(/\/+$/,'');if(!u&&/^https?:/.test(location.protocol))u=location.origin;return u};
-async function syApi(q,init){const c=syCfg()||{},r=await fetch(syBase()+'/.netlify/functions/sync?op='+q,{cache:'no-store',...(init||{}),headers:{'x-sync-key':c.key||''}});if(!r.ok){let m='';try{m=(await r.json()).error}catch(_){}throw new Error(r.status===401?'The sync key is wrong.':r.status===404&&/op=(ping|list)/.test('op='+q)?'Sync is not set up on this Netlify site yet.':(m||'Server error '+r.status))}return q.startsWith('gimg')?r.text():r.json()}
+async function syApi(q,init){const c=syCfg()||{},r=await fetch(syBase()+'/.netlify/functions/sync?op='+q+'&_='+Date.now(),{cache:'no-store',method:'POST',...(init||{}),headers:{'x-sync-key':c.key||''}});if(!r.ok){let m='';try{m=(await r.json()).error}catch(_){}throw new Error(r.status===401?'The sync key is wrong.':r.status===404&&/op=(ping|list)/.test('op='+q)?'Sync is not set up on this Netlify site yet.':(m||'Server error '+r.status))}return q.startsWith('gimg')?r.text():r.json()}
 const imgsOf=(o,acc)=>{acc=acc||new Set();if(typeof o==='string'){if(o.startsWith('data:image'))acc.add(o)}else if(o&&typeof o==='object')for(const k in o)imgsOf(o[k],acc);return acc};
 async function sha(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const syIdxSet=a=>{try{localStorage.setItem('fs:index',JSON.stringify(a))}catch(_){}};
@@ -1554,7 +1554,7 @@ async function syPush(e){const j=await getBody(e.id);if(!j)return;const o=JSON.p
  for(const[s,h]of map){if(miss.includes(h)&&!sent.has(h)){await syApi('pimg&h='+h,{method:'PUT',body:s});sent.add(h)}}
  const lite=JSON.stringify(o,(k,v)=>typeof v==='string'&&v.startsWith('data:image')?'@@h:'+map.get(v):v),meta={name:e.name,addr:e.addr,fl:e.fl,rooms:e.rooms,area:e.area,t:e.t};
  await syApi('put&id='+e.id,{method:'PUT',body:JSON.stringify({meta,body:lite})});return sent.size}
-async function syPull(id){const r=await syApi('get&id='+id),hs=new Set();JSON.parse(r.body,(k,v)=>{if(typeof v==='string'&&v.startsWith('@@h:'))hs.add(v.slice(4));return v});const got={};for(const h of hs)got[h]=await syApi('gimg&h='+h);
+async function syPull(id){const r=await syApi('get&id='+id),hs=new Set();if(typeof r.body!=='string')throw new Error('The server sent back an unexpected answer. Reload the app and try again.');JSON.parse(r.body,(k,v)=>{if(typeof v==='string'&&v.startsWith('@@h:'))hs.add(v.slice(4));return v});const got={};for(const h of hs)got[h]=await syApi('gimg&h='+h);
  const o=JSON.parse(r.body,(k,v)=>typeof v==='string'&&v.startsWith('@@h:')?(got[v.slice(4)]||''):v),j=JSON.stringify(o);await idbOp('put',id,j).catch(()=>{try{localStorage.setItem('fs:'+id,j)}catch(_){throw new Error('This device is out of storage.')}});return{meta:r.meta,n:hs.size}}
 async function syncAll(quiet){if(SYB||!syOn())return;if(!navigator.onLine){if(!quiet)toast('No internet connection, so sync will run later.');return}SYB=true;syStat('Syncing…');let up=0,down=0,del=0,ph=0;
  try{await flushBody();
@@ -1566,7 +1566,7 @@ async function syncAll(quiet){if(SYB||!syOn())return;if(!navigator.onLine){if(!q
    if(!rm||(lc&&(!rc||e.t>=rm.t))){ph+=await syPush(e)||0;e.sy=e.t;up++}
    else if(rc&&e.id!==ID){const x=await syPull(e.id);Object.assign(e,x.meta||{},{t:rm.t,sy:rm.t});ph+=x.n;down++}}
   const L2=L.filter(e=>!e.gone);
-  for(const[id,rm]of Object.entries(R)){if(rm.del||L2.some(e=>e.id===id))continue;const x=await syPull(id);L2.push({...(x.meta||{}),id,t:rm.t,sy:rm.t});ph+=x.n;down++}
+  for(const[id,rm]of Object.entries(R)){if(!rm||typeof rm!=='object'||!rm.t||rm.del||L2.some(e=>e.id===id))continue;const x=await syPull(id);L2.push({...(x.meta||{}),id,t:rm.t,sy:rm.t});ph+=x.n;down++}
   syIdxSet(L2);const c=syCfg();c.last=Date.now();localStorage.setItem(SYK,JSON.stringify(c));
   syStat(`Synced ${new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}: ${up} sent, ${down} received${del?', '+del+' removed':''}.`);if(!quiet||down||del)toast(`Sync finished: ${up} sent, ${down} received${del?', '+del+' deleted':''}.`);if(document.body.dataset.view==='home')homeUI0()}
  catch(e){syStat('Sync failed: '+(e.message||e));if(!quiet)toast('Sync failed: '+(e.message||e))}finally{SYB=false}}
@@ -1804,7 +1804,7 @@ $('#bNew').onclick=()=>{persist();show('home')};
 $('.wvis').innerHTML='<b>From survey to clear report</b>'+[['A','#0a8f3c',100],['B','#4cae32',86],['C','#a3c63a',72],['D','#e3c52b',58],['E','#f0a030',44],['F','#e8692a',30],['G','#d63a2a',18]].map(([l,c,w])=>`<div class="ber"><span style="width:14px">${l}</span><i style="width:${w}%;background:${c}"></i></div>`).join('')+'<small class="mut">Illustrative scale</small>';
 $('#welcome').classList.add('on');show('home');
 </script><script>
-// installable app: offline cache + persistent storage (build 20261212-074148)
+// installable app: offline cache + persistent storage (build 20261212-082305)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Fabric Survey is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
