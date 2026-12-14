@@ -1996,7 +1996,7 @@ $('#bNew').onclick=()=>{persist();show('home')};
 $('.wvis').innerHTML='<b>From survey to clear report</b>'+[['A','#0a8f3c',100],['B','#4cae32',86],['C','#a3c63a',72],['D','#e3c52b',58],['E','#f0a030',44],['F','#e8692a',30],['G','#d63a2a',18]].map(([l,c,w])=>`<div class="ber"><span style="width:14px">${l}</span><i style="width:${w}%;background:${c}"></i></div>`).join('')+'<small class="mut">Illustrative scale</small>';
 $('#welcome').classList.add('on');show('home');
 </script><script>
-// installable app: offline cache + persistent storage (build 20261214-162103)
+// installable app: offline cache + persistent storage (build 20261214-175107)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Fabric Survey is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
