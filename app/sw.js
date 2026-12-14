@@ -1,5 +1,5 @@
-// Fabric Survey offline cache, build 20261213-210853
-const C='fs-20261213-210853',FILES=["./", "index.html", "manifest.webmanifest", "vendor/xlsx.full.min.js", "vendor/polygon-clipping.umd.min.js", "vendor/paged.polyfill.min.js", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
+// Fabric Survey offline cache, build 20261214-070509
+const C='fs-20261214-070509',FILES=["./", "index.html", "manifest.webmanifest", "vendor/xlsx.full.min.js", "vendor/polygon-clipping.umd.min.js", "vendor/paged.polyfill.min.js", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x.startsWith('fs-')).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('message',e=>{if(e.data==='skip')self.skipWaiting()});

@@ -1146,7 +1146,14 @@ function delCorner(ri,v){const r=S.rooms[ri],n=r.pts.length;if(n<=3){toast('A ro
 let spaceDown=false;
 addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)&&document.body.dataset.view==='edit'){spaceDown=true;e.preventDefault()}});
 addEventListener('keyup',e=>{if(e.code==='Space')spaceDown=false});
+// roofs that sit over the moved room(s) follow them (Ctrl/Cmd = room only)
+function rfFollow(idx,bases){const pc=window.polygonClipping;if(!pc||!idx.length)return[];const fl=S.rooms[idx[0]].fl||0;let M,O=null;
+ try{M=pc.union(...bases.map(b=>[ringOf(b)]));const oth=S.rooms.map((o,i)=>({o,i})).filter(x=>!idx.includes(x.i)&&(x.o.fl||0)===fl).map(x=>[ringOf(x.o.pts)]);if(oth.length)O=pc.union(...oth)}catch(e){return[]}
+ const out=[];(S.items||[]).forEach(it=>{if(it.kind!=='roof'||!it.poly||(it.fl||0)!==fl)return;const ra=Math.abs(sgnArea(it.poly));if(ra<.01)return;let im=0,io=0;
+  try{im=areaMP(pc.intersection(M,[ringOf(it.poly)]));if(O)io=areaMP(pc.intersection(O,[ringOf(it.poly)]))}catch(e){return}
+  if(im>=.5*ra&&io<=.15*im)out.push({it,p0:it.poly.map(q=>q.slice()),at0:(it.rw||[]).map(w=>w.at?w.at.map(c=>c.slice()):null),fr0:it.vault&&it.vault.fr?Object.assign({},it.vault.fr):null})});return out}
 function moveRoom(e){const{ri,base,p0}=drag,r=S.rooms[ri],p=wpt(e),rd=v=>Math.round(v*1000)/1000;guides=[];
+ if(!drag.rfs)drag.rfs=(e.ctrlKey||e.metaKey)?[]:rfFollow(drag.mv||[ri],drag.bases||[base]);
  let d=[p[0]-p0[0],p[1]-p0[1]];
  if(!e.altKey){const T=10/V.k,oth=[],ow=[];
   S.rooms.forEach((o,i)=>{if((drag.mv?drag.mv.includes(i):i===ri)||!snF(o))return;const m=o.pts.length;o.pts.forEach((q,j)=>{oth.push(q);ow.push([q,o.pts[(j+1)%m]])})});
@@ -1161,7 +1168,8 @@ function moveRoom(e){const{ri,base,p0}=drag,r=S.rooms[ri],p=wpt(e),rd=v=>Math.ro
    if(adj){d[0]+=adj[0];d[1]+=adj[1]}}
   if(bx){const X=bx.q[0],y1=bx.m[1]+d[1];guides.push([X,Math.min(y1,bx.q[1]),X,Math.max(y1,bx.q[1])])}
   if(by){const Y=by.q[1],x1=by.m[0]+d[0];guides.push([Math.min(x1,by.q[0]),Y,Math.max(x1,by.q[0]),Y])}}
- if(drag.mv)drag.mv.forEach((j,k)=>{S.rooms[j].pts=drag.bases[k].map(q=>[rd(q[0]+d[0]),rd(q[1]+d[1])])});else r.pts=base.map(q=>[rd(q[0]+d[0]),rd(q[1]+d[1])])}
+ if(drag.mv)drag.mv.forEach((j,k)=>{S.rooms[j].pts=drag.bases[k].map(q=>[rd(q[0]+d[0]),rd(q[1]+d[1])])});else r.pts=base.map(q=>[rd(q[0]+d[0]),rd(q[1]+d[1])]);
+ drag.rfs.forEach(f=>{const mv=q=>[rd(q[0]+d[0]),rd(q[1]+d[1]),...q.slice(2)];f.it.poly=f.p0.map(mv);(f.it.rw||[]).forEach((w,k)=>{if(f.at0[k])w.at=f.at0[k].map(mv)});if(f.fr0&&f.it.vault)f.it.vault.fr=Object.assign({},f.fr0,{x0:rd(f.fr0.x0+d[0]),y0:rd(f.fr0.y0+d[1])})})}
 const xTitle=x=>(x.name||'Extension')+(x.year&&!(x.name||'').includes(x.year)?' ('+x.year+')':''),exById=id=>(S.exts||[]).find(x=>x.id===id),exOf=r=>r.xe?exById(r.xe):null;
 const xName=r=>{const x=exOf(r);return x?x.name:''},yrRoom=r=>r.yr||(exOf(r)||{}).year||'',yrWall=(r,i)=>((r.wd||[])[i]||{}).yr||yrRoom(r),yrOp=(r,o)=>o.yr||yrRoom(r);
 const xLabel=r=>{const x=exOf(r);return x?x.name+(yrRoom(r)?' \u00b7 '+yrRoom(r):''):''};
@@ -1926,7 +1934,7 @@ $('#bNew').onclick=()=>{persist();show('home')};
 $('.wvis').innerHTML='<b>From survey to clear report</b>'+[['A','#0a8f3c',100],['B','#4cae32',86],['C','#a3c63a',72],['D','#e3c52b',58],['E','#f0a030',44],['F','#e8692a',30],['G','#d63a2a',18]].map(([l,c,w])=>`<div class="ber"><span style="width:14px">${l}</span><i style="width:${w}%;background:${c}"></i></div>`).join('')+'<small class="mut">Illustrative scale</small>';
 $('#welcome').classList.add('on');show('home');
 </script><script>
-// installable app: offline cache + persistent storage (build 20261213-210853)
+// installable app: offline cache + persistent storage (build 20261214-070509)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Fabric Survey is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
