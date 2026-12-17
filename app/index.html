@@ -2310,8 +2310,149 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
  upd();
 })();
 </script>
+<script id="heat-loss-survey">
+/* ===== Room heat loss survey (PDF, one room per page) =====
+   Self-contained add-on. To remove it, delete this whole <script id="heat-loss-survey"> block. Settings live in S.hl and r.hl.
+   Method: steady-state design heat loss per room (I.S. EN 12831 / CIBSE style, simplified).
+   Fabric: A x U x (room temperature - temperature on the other side), from the walls, openings, roofs and floors on the plans.
+   Thermal bridging: y (DEAP global factor) x exposed area x temperature difference. Ventilation: 0.33 x air changes x volume x temperature difference.
+   Radiators: output needed at dT50 = heat loss / ((mean water temp - room temp) / 50)^n. */
+(function(){
+ // Design room temperatures (CIBSE Domestic Heating Design Guide)
+ const HLT={'Living room':21,'Dining room':21,'Kitchen / dining':21,'Study':21,'Conservatory':21,'Kitchen':18,'Bedroom':18,'Attic room':18,'Bathroom':22,'En-suite':22,'WC':18,'Hall':18,'Landing':18,'Utility':18,'Other':20};
+ // Air changes per hour: [built before 2000, built 2000 or later] (CIBSE Domestic Heating Design Guide)
+ const HLA={'Living room':[1.5,1],'Dining room':[1.5,1],'Kitchen / dining':[2,1.5],'Study':[1.5,1],'Conservatory':[1.5,1],'Kitchen':[2,1.5],'Bedroom':[1,.5],'Attic room':[1,.5],'Bathroom':[3,1.5],'En-suite':[3,1.5],'WC':[3,1.5],'Hall':[2,1],'Landing':[2,1],'Utility':[3,2],'Other':[1.5,1]};
+ const DEF={to:-3,pt:10,bu:.5,ui:1.5,uxf:1.2,n:1.3,fl:[[75,10],[55,5],[45,5]]};
+ // DEAP guide Table 2.13 ground floor defaults (same table as the HLI badge). Columns A-E, F-G, H-I, J, K; band L 0.21.
+ const T213={solid:[[.27,.23,.19,.17,.14],[.46,.38,.29,.26,.19],[.61,.48,.36,.31,.22],[.73,.57,.41,.34,.24],[.84,.64,.44,.37,.25],[.94,.7,.47,.39,.26],[1.02,.74,.49,.4,.27],[1.1,.79,.51,.42,.27],[1.16,.82,.52,.43,.28],[1.23,.85,.54,.44,.28]],
+  susp:[[.27,.25,.22,.2,.17],[.44,.39,.32,.28,.22],[.56,.48,.37,.33,.24],[.65,.55,.42,.36,.26],[.73,.6,.45,.38,.27],[.8,.64,.47,.4,.28],[.85,.68,.49,.41,.28],[.9,.71,.5,.42,.29],[.94,.73,.52,.43,.29],[.98,.76,.53,.44,.3]]};
+ const COL={A:0,B:0,C:0,D:0,E:0,F:1,G:1,H:2,I:2,J:3,K:4};
+ function floorU(kind,pa,band){band=band||'A';if(band==='L')return .21;const T=T213[kind],c=COL[band]??0,x=Math.min(1,Math.max(.1,pa))*10,i=Math.min(9,Math.floor(x)-1),f=x-1-i;return i>=9?T[9][c]:T[i][c]+(T[i+1][c]-T[i][c])*f}
+ const num=v=>{if(v==null||v==='')return null;const n=parseFloat(String(v).replace(',','.'));return isNaN(n)?null:n};
+ const cfg=()=>{const h=S.hl||{},o={};['to','pt','bu','ui','uxf','n'].forEach(k=>o[k]=num(h[k])??DEF[k]);o.fl=[0,1,2].map(i=>{const x=(h.fl||[])[i]||[];return[num(x[0])??DEF.fl[i][0],num(x[1])??DEF.fl[i][1]]});return o};
+ const rty=r=>(r.rf&&r.rf.type)||'Other',rh=r=>r.hl||{};
+ const heated=r=>!csIso(r)&&rty(r)!=='Garage'&&!rh(r).off;
+ const ryear=r=>{const y=parseInt(yrRoom(r)||S.year);return isNaN(y)?null:y};
+ const tDef=r=>HLT[rty(r)]??20,tOf=r=>num(rh(r).t)??tDef(r);
+ const nDef=r=>{const a=HLA[rty(r)]||HLA.Other,y=ryear(r);return y!=null&&y>=2000?a[1]:a[0]},nOf=r=>num(rh(r).n)??nDef(r);
+ const pA=P=>Math.abs(sgnArea(P));
+ function ov(A,B){const P=window.polygonClipping;if(P){try{return areaMP(P.intersection([ringOf(A)],[ringOf(B)]))}catch(e){}}const n=A.length,cx=A.reduce((t,q)=>t+q[0],0)/n,cy=A.reduce((t,q)=>t+q[1],0)/n;return pip(cx,cy,B)?pA(A):0}
+ function gfPA(){let a=0,p=0;try{const s=deapEntries().find(x=>x.t==='2.1 Floors'),t=s&&s.items.find(i=>i.rows&&i.t==='Floor entries (heat loss floors)');(t?t.rows:[]).forEach(r=>{if(/basement|Room in roof/i.test(String(r[2])))return;a+=num(r[3])||0;p+=num(r[4])||0})}catch(e){}return a>0&&p>0?{a,p,pa:p/a}:null}
+ const yOf=()=>{const pr=S.prop||{},tb=d0('prop','tbm');return/User/.test(tb)?(num(pr.yv)??.15):/0\.08/.test(tb)?.08:.15};
+ window.hlCalc=function(){const K=cfg(),C=calc(),G=gfPA(),susp=gfSusp(),bs=hasBs(),y=yOf();let BU=null;if(bs){try{BU=bsU()}catch(e){}}
+  const R=S.rooms.map((r,ri)=>({r,ri,c:C[ri],h:heated(r),T:heated(r)?tOf(r):null})),Tun=Ti=>Ti-K.bu*(Ti-K.to),out=[];
+  R.forEach(x=>{if(!x.h)return;const{r,ri,c}=x,Ti=x.T,fl=r.fl||0,E=[],yr=ryear(r),band=yr?ageBand(yr):null,
+   add=(g,el,dir,A,U,Ta,note,tb)=>{if(!(A>.005)||U==null)return;E.push({g,el,dir:dir||'',A,U,Ta,dT:Ti-Ta,W:A*U*(Ti-Ta),note:note||'',tb:!!tb})},
+   iwU=tmFl(fl).iw==='Light'?1.7:2.1,BW=bs&&fl===0&&BU&&BU.b.gr?BU.b.W.filter(w=>w.ri===ri):[],gName=(susp?'Suspended':'Solid')+' ground floor',
+   gNote=pa=>'DEAP Table 2.13 default, P/A '+f2(pa)+(band?', age band '+band:', no year so age band A')+(G?'':' (perimeter not known, 0.5 assumed)');
+   // walls, openings, internal walls, party walls
+   c.walls.forEach((w,i)=>{if(w.bd)return;const d=(r.wd||[])[i]||{},wn='W'+(i+1);let wu=null;try{wu=wallU(r,i).U}catch(e){}if(wu==null)wu=num(d.wu);const wd=wu==null;if(wd)wu=2.1;
+    if(w.ext||w.upE>0){const bg=BW.filter(q=>q.i===i).reduce((t,q)=>t+q.ag,0);add('f','External wall '+wn,w.dir,Math.max(0,(w.ext?w.net:w.upE)-bg),wu,K.to,(wd?'Assumed U (no year or construction entered)':'')+(bg>0?'Below-ground part counted with the basement floor':''),1)}
+    if(w.snet>0)add('f','Semi-exposed wall '+wn,w.dir,w.snet,wu,Tun(Ti),'To an unheated space',1);
+    if(w.ext||w.semi)w.ops.forEach(o=>{let u;try{u=opU(r,o)}catch(e){u={U:null}}const lab=o.type==='door'?(dAsWin(o,doorU(r,o))?'Glazed door':'Door'):'Window';add('f',lab+' on '+wn+' ('+f2(+o.w||0)+' \u00d7 '+f2(+o.h||0)+' m)',w.dir,opA(o),u.U,w.ext?K.to:Tun(Ti),(u.cert?'Certified U':'')+(w.ext?'':' To an unheated space'),1)});
+    const by=new Map();((w.sh&&w.sh.raw)||[]).forEach(v=>{const o=S.rooms[v[2]];if(!o||csIso(o))return;by.set(v[2],(by.get(v[2])||0)+(v[1]-v[0]))});
+    by.forEach((L,oj)=>{const o=R[oj],Ta=o.h?o.T:Tun(Ti);if(Math.abs(Ti-Ta)<.05)return;add('i','Internal wall '+wn+' to '+o.r.name,'',L*w.hh,iwU,Ta,o.h?'':'Unheated room')});
+    if(!w.ext&&!w.semi&&!w.shared){const L=Math.max(0,w.len-w.shl);add('p','Party / adjoining wall '+wn,w.dir,L*w.hh,wu,K.pt,'Adjoining dwelling')}});
+   // ceiling: rooms above, then roofs over this room, crawl space, custom roof, or the DEAP default
+   let rem=c.area;R.filter(o=>(o.r.fl||0)===fl+1&&!csIso(o.r)).forEach(o=>{const a=ov(r.pts,o.r.pts);if(a<.05)return;rem-=a;const Ta=o.h?o.T:Tun(Ti);if(Math.abs(Ti-Ta)>=.05)add('i','Ceiling to '+o.r.name,'',a,K.ui,Ta,o.h?'':'Unheated room')});rem=Math.max(0,rem);
+   if(r.cs){const it=IT().find(q=>q.id===r.cs);if(it){try{const G2=csGeo(it);if(G2.ok){const ru=csRoofU(it),sun=it.mode==='sun';add('f',sun?'Sun room roof':'Conservatory glass roof','',sun?G2.g.faces.reduce((t,f)=>t+f.area,0):G2.g.roof,ru.U,K.to,'',1);rem=0}}catch(e){}}}
+   if(rem>.05){const hits=IT().filter(it=>it.kind==='roof'&&it.poly&&(it.fl||0)===fl).map(it=>({it,a:ov(r.pts,it.poly)})).filter(h=>h.a>=.05),tot=hits.reduce((t,h)=>t+h.a,0),k=tot>rem?rem/tot:1;
+    hits.forEach(({it,a})=>{a*=k;let ru;try{ru=roofU(it)}catch(e){return}const nm=it.name||'Roof';
+     if(it.type===RFT[4]&&it.rir&&it.rira){add('f','Roof: '+nm+' (room in roof)','',a,ru.U,K.to,'Floor area covered',1);return}
+     const pa=pA(it.poly),sh=pa>0?a/pa:0,SC=roofSections(it),net=SC.reduce((t,x)=>t+(+x.net||0),0);
+     if(net>0)SC.forEach(x=>add('f','Roof: '+nm+(SC.length>1?', '+x.name.toLowerCase():''),x.face?FACET(x.face):'',(+x.net||0)*sh,ru.U,K.to,SC.length>1||Math.abs(x.net*sh-a)>.05?'Share of the roof over this room':'',1));else add('f','Roof: '+nm,'',a,ru.U,K.to,'',1);
+     (it.rw||[]).forEach(w=>{let u;try{u=rwU(it,w).U}catch(e){return}add('f','Roof window ('+nm+')','',(+w.n||0)*(+w.w||0)*(+w.h||0)*sh,u,K.to,sh<.999?'Share over this room':'',1)})});
+    rem=Math.max(0,rem-tot*k)}
+   if(rem>.05){const cw=IT().filter(it=>it.kind==='roof'&&(it.fl||0)===fl+1&&it.type===RFT[4]&&it.rir&&it.rira).map(it=>{try{return{it,c:crawl(it)}}catch(e){return null}}).find(q=>q&&q.c&&!q.c.none&&!q.c.off);
+    if(cw){add('f','Crawl space ceiling ('+(cw.it.name||'Roof')+')','',rem,cw.c.ru.U,K.to,'',1);rem=0}}
+   if(rem>.05){const cr=IT().find(it=>it.kind==='croof'&&(it.fl||0)===fl&&(it.secs||[]).length);if(cr){let a=0,au=0;try{crSecs(cr).forEach(q=>{a+=q.gross||0;au+=(q.gross||0)*q.ru.U})}catch(e){}if(a>0){add('f','Roof: '+(cr.name||'Custom roof'),'',rem,au/a,K.to,'Custom roofs are not on the plan, so its average U is used',1);rem=0}}}
+   if(rem>.5){let ru=null;try{ru=roofU({type:RFT[0],ins:'Unknown',yr:yrRoom(r)||S.year})}catch(e){}add('f','Roof (none drawn over this part)','',rem,ru?ru.U:2.3,K.to,'DEAP default roof U for the age',1)}
+   // floor
+   if(fl===0){if(bs&&BU){const gr=BU.b.gr&&BU.U!=null,ag=BW.reduce((t,q)=>t+q.ag,0);add('f','Basement floor'+(ag>0?' and walls below ground':''),'',c.area+ag,gr?BU.U:floorU('solid',BU.pa,band),K.to,gr?'Heated basement default (DEAP Table 2.13)':gNote(BU.pa),1)}
+    else{const pa=G?G.pa:.5;add('f',gName,'',c.area,floorU(susp?'susp':'solid',pa,band),K.to,gNote(pa),1)}}
+   else{let cb=0;R.filter(o=>(o.r.fl||0)===fl-1&&!csIso(o.r)).forEach(o=>{const a=ov(r.pts,o.r.pts);if(a<.05)return;cb+=a;const Ta=o.h?o.T:Tun(Ti);if(Math.abs(Ti-Ta)>=.05)add('i','Floor to '+o.r.name,'',a,K.ui,Ta,o.h?'':'Unheated room')});
+    const rb=Math.max(0,c.area-cb);if(rb>.5){if(bs&&fl===1){const pa=G?G.pa:.5;add('f',gName+' (not over the basement)','',rb,floorU(susp?'susp':'solid',pa,band),K.to,gNote(pa),1)}else add('f','Exposed floor (nothing below)','',rb,K.uxf,K.to,'Assumed U',1)}}
+   const fab=E.reduce((t,e)=>t+e.W,0),tbE=E.filter(e=>e.tb),tbA=tbE.reduce((t,e)=>t+e.A,0),tbW=y*tbE.reduce((t,e)=>t+e.A*e.dT,0);
+   const V=c.area*c.h,nb=nOf(r),xm=40*eqN(r,'ch')+20*eqN(r,'of')+40*eqN(r,'gf'),nx=V>0?xm/V:0,dT=Ti-K.to,vW=.33*(nb+nx)*V*dT,Q=fab+tbW+vW,ex=num(rh(r).rad);
+   const rad=K.fl.map(([tf,dr])=>{const mwt=tf-dr/2,d=mwt-Ti,f=d>0?Math.pow(d/50,K.n):0;return{tf,tr:tf-dr,mwt,d,f,req:f>0?Q/f:null,ex:ex!=null&&f>0?ex*f:null}});
+   out.push({r,ri,c,Ti,dT,band,yr,E,fab,y,tbA,tbW,V,nb,nbD:num(rh(r).n)==null,xm,nx,vW,Q,rad,ex,tD:num(rh(r).t)==null})});
+  return{K,y,rooms:out,Q:out.reduce((t,x)=>t+x.Q,0),A:out.reduce((t,x)=>t+x.c.area,0),off:S.rooms.filter(r=>!csIso(r)&&!heated(r)).map(r=>r.name),G}};
+
+ // ---------- dialog ----------
+ const st=document.createElement('style');st.textContent=`#hlD{width:min(1000px,96vw)}#hlD .hlg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 12px}#hlD .hlg label{display:grid;grid-template-columns:1fr;gap:2px;margin:0;font-size:12px;color:var(--mut)}#hlD table{border-collapse:collapse;width:100%;font-size:13px}#hlD th{text-align:left;font-size:11px;color:var(--mut);font-weight:600;padding:4px;border-bottom:1px solid var(--line)}#hlD td{padding:3px 4px;border-bottom:1px solid var(--line);vertical-align:middle}#hlD td input[type=number]{width:76px}#hlD td.n{text-align:right;white-space:nowrap}#hlD tr.tot td{font-weight:700}#hlD .hlw{overflow:auto;max-height:46vh;margin-top:6px}#hlD h3{margin:12px 0 4px;font-size:14px}`;document.head.appendChild(st);
+ const dlg=document.createElement('dialog');dlg.id='hlD';dlg.innerHTML=`<div class="rfh"><h2>Room heat loss</h2><button id="hlX" aria-label="Close">&times;</button></div><p class="mut" style="margin:4px 0 6px">Worked out room by room from the plans and everything on them. Where something isn't entered, a default is used: the grey value in each box. Type a value to override it.</p><div id="hlB"></div><div class="row" style="justify-content:flex-end;margin-top:10px"><button id="hlC">Close</button><button id="hlPv" class="on">Preview PDF</button></div>`;document.body.appendChild(dlg);
+ const inp=(attr,v,ph,step)=>`<input type="number" step="${step||'any'}" inputmode="decimal" ${attr} value="${v==null?'':esc(v)}" placeholder="${esc(ph)}">`,fi=v=>Math.round(v).toLocaleString('en-IE');
+ function body(){const h=S.hl||{},K=cfg();let o=null;try{o=hlCalc()}catch(e){console.warn('heat loss',e)}
+  const sets=[['to','Outside design temperature °C'],['pt','Adjoining dwelling temperature °C'],['bu','Unheated space factor (0 to 1)'],['ui','Floor / ceiling between rooms U'],['uxf','Exposed floor U'],['n','Radiator exponent n']];
+  let s=`<h3>Design conditions</h3><div class="hlg">${sets.map(([k,t])=>`<label>${t}${inp(`data-hk="${k}"`,h[k],DEF[k])}</label>`).join('')}</div><h3>Flow temperatures for radiator sizing</h3><div class="hlg">${[0,1,2].map(i=>`<label>Flow ${i+1} °C${inp(`data-hf="${i},0"`,((h.fl||[])[i]||[])[0],DEF.fl[i][0])}</label><label>Flow ${i+1} drop to return (K)${inp(`data-hf="${i},1"`,((h.fl||[])[i]||[])[1],DEF.fl[i][1])}</label>`).join('')}</div>`;
+  const RR=S.rooms.map((r,ri)=>({r,ri})).filter(x=>!csIso(x.r)).sort((a,b)=>(a.r.fl||0)-(b.r.fl||0));
+  s+=`<h3>Rooms</h3><div class="hlw"><table><tr><th>Room</th><th>Heated</th><th>Temperature °C</th><th>Air changes /h</th><th>Existing radiators W at ΔT50</th><th class="n">Heat loss W</th><th class="n">W/m²</th>${K.fl.map(f=>`<th class="n">Radiator at ΔT50 for ${f[0]}°</th>`).join('')}</tr>${RR.map(({r,ri})=>{const x=o&&o.rooms.find(q=>q.ri===ri),hd=heated(r);return`<tr><td>${esc(r.name)}<br><small class="mut">${esc((S.floors[r.fl||0]||{}).name||'')} · ${esc(rty(r))}</small></td><td><input type="checkbox" data-rk="${ri},off"${hd?' checked':''}${rty(r)==='Garage'?' disabled title="Garages are treated as unheated"':''}></td><td>${hd?inp(`data-rk="${ri},t"`,rh(r).t,tDef(r),'0.5'):''}</td><td>${hd?inp(`data-rk="${ri},n"`,rh(r).n,nDef(r),'0.1'):''}</td><td>${hd?inp(`data-rk="${ri},rad"`,rh(r).rad,'',10):''}</td><td class="n">${x?fi(x.Q):'–'}</td><td class="n">${x&&x.c.area>0?fi(x.Q/x.c.area):'–'}</td>${K.fl.map((f,i)=>`<td class="n">${x&&x.rad[i].req!=null?fi(x.rad[i].req):'–'}</td>`).join('')}</tr>`}).join('')}${o?`<tr class="tot"><td>Total</td><td></td><td></td><td></td><td></td><td class="n">${fi(o.Q)}</td><td class="n">${o.A>0?fi(o.Q/o.A):''}</td>${K.fl.map((f,i)=>`<td class="n">${fi(o.rooms.reduce((t,x)=>t+(x.rad[i].req||0),0))}</td>`).join('')}</tr>`:''}</table></div>`;
+  $('#hlB').innerHTML=s}
+ function openHL(){body();dlg.showModal()}
+ window.openHL=openHL;
+ $('#hlB').addEventListener('change',e=>{const t=e.target,v=t.type==='checkbox'?null:(t.value.trim()===''?null:t.value.trim());S.hl=S.hl||{};
+  if(t.dataset.hk){if(v==null)delete S.hl[t.dataset.hk];else S.hl[t.dataset.hk]=v}
+  else if(t.dataset.hf){const[i,j]=t.dataset.hf.split(',').map(Number);S.hl.fl=S.hl.fl||[[],[],[]];while(S.hl.fl.length<3)S.hl.fl.push([]);S.hl.fl[i]=S.hl.fl[i]||[];S.hl.fl[i][j]=v}
+  else if(t.dataset.rk){const[ri,k]=t.dataset.rk.split(','),r=S.rooms[+ri];if(!r)return;r.hl=r.hl||{};if(k==='off'){if(t.checked)delete r.hl.off;else r.hl.off=true}else if(v==null)delete r.hl[k];else r.hl[k]=v;if(!Object.keys(r.hl).length)delete r.hl}
+  try{persist()}catch(x){}body()});
+ $('#hlX').onclick=$('#hlC').onclick=()=>dlg.close();
+ $('#hlPv').onclick=()=>{HLM=true;const h=$('#pvD h2');if(h)h.textContent='Room heat loss survey';openPreview()};
+ // buttons: edit header (after Print report) and dashboard (after Save report)
+ const b1=document.createElement('button');b1.id='bHL';b1.textContent='Heat loss';b1.onclick=openHL;const bp=$('#bPrint');if(bp)bp.after(b1);
+ const b2=document.createElement('button');b2.id='dHL';b2.className='ic';b2.title='Room heat loss survey';b2.setAttribute('aria-label','Room heat loss survey');b2.textContent='HL';b2.style.fontSize='12px';b2.onclick=openHL;const dr=$('#dRep');if(dr)dr.after(b2);
+
+ // ---------- report (uses the report preview dialog) ----------
+ let HLM=false,PJ=null;const _rep=report,_pb=pvBody;
+ const pj=()=>{if(PJ!=null)return PJ;try{const h=_rep({paged:true,sec:Object.fromEntries(RSEC.map(([k])=>[k,false]))});PJ=(/<script src="([^"]*paged\.polyfill[^"]*)"/.exec(h)||[])[1]||''}catch(e){PJ=''}return PJ};
+ report=function(o){return HLM?hlReport(o||{}):_rep.apply(this,arguments)};
+ pvBody=function(){if(!HLM)return _pb.apply(this,arguments);$('#pvO').innerHTML=`<label>Page<select id="pvOr"><option value="portrait"${PV.orient==='portrait'?' selected':''}>A4 portrait</option><option value="landscape"${PV.orient==='landscape'?' selected':''}>A4 landscape</option></select></label><p class="mut" style="font-size:12px">A summary page, then one page per heated room. Change the settings in the Heat loss window.</p>`};
+ $('#pvD').addEventListener('close',()=>{if(HLM){HLM=false;const h=$('#pvD h2');if(h)h.textContent='Report preview'}});
+
+ function sketch(x){const r=x.r,fl=r.fl||0,C=calc(),rs=S.rooms.map((q,i)=>[q,i]).filter(([q])=>(q.fl||0)===fl),P=rs.flatMap(([q])=>q.pts),xs=P.map(p=>p[0]),ys=P.map(p=>p[1]),pad=.8,X0=Math.min(...xs)-pad,Y0=Math.min(...ys)-pad,bw=Math.max(...xs)-X0+pad,bh=Math.max(...ys)-Y0+pad,k=Math.min(78/bw,62/bh);
+  let g=rs.map(([q,i])=>`<path d="${C[i].rd}" fill="${i===x.ri?'#bfe3d0':'#eef2f3'}" stroke="#94a3b8" stroke-width=".04"/>`).join('');
+  rs.forEach(([q,i])=>{if(i===x.ri)return;const c=C[i];g+=`<text x="${c.cx}" y="${c.cy}" font-size=".32" text-anchor="middle" fill="#64748b">${esc(q.name)}</text>`});
+  x.c.walls.forEach(w=>{if(w.bd)return;g+=`<path d="${w.d}" fill="none" stroke="${w.ext?'#dc2626':w.semi?'#7c3aed':w.shared?'#16a34a':'#0f172a'}" stroke-width="${w.ext||w.semi?.14:.09}" stroke-linecap="round"/>`;w.ops.forEach(o=>{const a=w.at(o.pos-o.w/2),b=w.at(o.pos+o.w/2);g+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${o.type==='window'?'#2468b3':'#a2661a'}" stroke-width=".2"/>`});const m=[(w.p[0]+w.q[0])/2-w.on[0]*.35,(w.p[1]+w.q[1])/2-w.on[1]*.35];g+=`<text x="${m[0]}" y="${m[1]+.1}" font-size=".3" text-anchor="middle" font-weight="700" fill="#14262b">W${x.c.walls.indexOf(w)+1}</text>`});
+  g+=`<text x="${x.c.cx}" y="${x.c.cy}" font-size=".38" font-weight="700" text-anchor="middle" fill="#14262b">${esc(r.name)}</text>`;
+  return`<svg xmlns="http://www.w3.org/2000/svg" width="${(bw*k).toFixed(1)}mm" height="${(bh*k).toFixed(1)}mm" viewBox="${X0} ${Y0} ${bw} ${bh}" style="font-family:system-ui,sans-serif">${g}</svg>`}
+
+ function hlReport(o){const P=!!o.paged,land=o.orient==='landscape',D=hlCalc(),K=D.K,p=S.prop||{},nm=esc(S.name||'Survey'),FLn=i=>(S.floors[i]||{}).name||'Floor '+(i+1),fi=v=>Math.round(v).toLocaleString('en-IE'),f1=v=>(Math.round(v*10)/10).toFixed(1),
+   tb=(h,rows,cls,foot)=>`<table class="${cls||''}"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr${r._c?` class="${r._c}"`:''}>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}${foot?`<tr class="tot">${foot.map(c=>`<td>${c}</td>`).join('')}</tr>`:''}</tbody></table>`,
+   kv=rows=>`<table class="kv"><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</tbody></table>`;
+  const pg=P?`@page{size:A4 ${land?'landscape':'portrait'};margin:16mm 12mm 16mm;@top-left{content:"${nm.replace(/"/g,'')}";font:9px system-ui,sans-serif;color:#5b6d72}@top-right{content:"Room heat loss survey";font:9px system-ui,sans-serif;color:#5b6d72}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9px system-ui,sans-serif;color:#5b6d72}@bottom-left{content:"Fabric Survey";font:9px system-ui,sans-serif;color:#5b6d72}}`:'';
+  const css=`body{font:${P?'10px':'14px'}/1.4 system-ui,sans-serif;color:#14262b;margin:${P?0:'24px auto'};${P?'':'max-width:960px;padding:0 16px;'}}h1{font:600 ${P?22:26}px Georgia,serif;margin:0 0 4px}.sub{color:#5b6d72;margin:0 0 12px}h2{font:600 ${P?15:18}px Georgia,serif;color:#1e4d3b;margin:4px 0 6px;padding-bottom:3px;border-bottom:2px solid #1e4d3b;break-after:avoid}h3{font:600 ${P?11:14}px system-ui,sans-serif;margin:10px 0 3px;break-after:avoid}table{border-collapse:collapse;width:100%;font-size:${P?(land?9:8.3):12.5}px;margin:3px 0 6px;break-inside:avoid}thead{display:table-header-group}th{background:#1e4d3b;color:#fff;font-weight:600;text-align:left;padding:${P?'3px 4px':'6px 8px'};vertical-align:bottom}td{border-bottom:1px solid #dde5e7;padding:${P?'2.5px 4px':'5px 8px'};vertical-align:top}td.r,th.r{text-align:right}tr.tot td{font-weight:700;background:#e3ece9;border-top:2px solid #1e4d3b}tr.sub td{font-weight:600;background:#f1f5f4}table.kv td:first-child{width:45%;color:#40575c}.note{color:#5b6d72;font-size:${P?8.5:12}px;margin:2px 0 6px}.rm{${P?'break-before:page;':'margin-top:36px;'}}.top{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}.big{font:700 ${P?20:24}px Georgia,serif;color:#1e4d3b}.cov{text-align:center;margin:0 0 10px}.cov .logo{width:${P?'90mm':'340px'};max-width:100%}.cov .cct{margin:2px 0 0;color:#40575c;font-size:${P?9.5:13}px}.cov a{color:inherit;text-decoration:none}.ok{color:#15803d;font-weight:600}.bad{color:#b91c1c;font-weight:600}ul.as{margin:2px 0 0 16px;padding:0;color:#40575c;font-size:${P?8.8:12.5}px}ul.as li{margin:1px 0}`;
+  const R=(x,c)=>{x._c=c;return x},num2=v=>`<span style="white-space:nowrap">${v}</span>`,rw=x=>x.rad.map(q=>q.req!=null?fi(q.req):'–');
+  const flH=K.fl.map(f=>`${f[0]}/${f[0]-f[1]} °C`);
+  const sum=D.rooms.slice().sort((a,b)=>(a.r.fl||0)-(b.r.fl||0)).map(x=>[esc(FLn(x.r.fl||0)),esc(x.r.name),f1(x.Ti),f2(x.c.area),fi(x.fab+x.tbW),fi(x.vW),'<b>'+fi(x.Q)+'</b>',x.c.area>0?fi(x.Q/x.c.area):'',...rw(x)]);
+  const tot=['Total','','',f2(D.A),fi(D.rooms.reduce((t,x)=>t+x.fab+x.tbW,0)),fi(D.rooms.reduce((t,x)=>t+x.vW,0)),fi(D.Q),D.A>0?fi(D.Q/D.A):'',...K.fl.map((f,i)=>fi(D.rooms.reduce((t,x)=>t+(x.rad[i].req||0),0)))];
+  const asm=[`Outside design temperature ${f1(K.to)} °C. Room temperatures and air change rates by room type (CIBSE Domestic Heating Design Guide), lower rates for rooms built in 2000 or later, unless entered for the room.`,
+   `Fabric: area × U-value × temperature difference for every wall, window, door, roof and floor on the plans. U-values are the same ones used for DEAP (entered, certified, calculated or DEAP defaults by age).`,
+   `Ground floors use the DEAP Table 2.13 default for the floor's P/A ratio${D.G?' ('+f2(D.G.p)+' m ÷ '+f2(D.G.a)+' m² = '+f2(D.G.pa)+')':''} and age band. Ground floor loss is taken to the outside design temperature.`,
+   `Thermal bridging: y = ${f2(D.y)} (DEAP global factor) × exposed element area × temperature difference.`,
+   `Ventilation: 0.33 × air changes per hour × room volume × (room − outside temperature). Chimneys add 40 m³/h, open flues 20 m³/h and flueless gas fires 40 m³/h to the room they are in.`,
+   `Heat flow to and from neighbouring rooms at a different temperature is included (internal walls ${'1.7'} W/m²K for light partitions, 2.1 otherwise; floors and ceilings ${f2(K.ui)} W/m²K). Party walls lose heat to an adjoining dwelling at ${f1(K.pt)} °C. Unheated spaces (garages, semi-exposed walls) are taken at ${f2(K.bu)} of the indoor–outdoor difference below room temperature.`,
+   `Radiator sizing: output needed at ΔT50 (the catalogue rating, 75/65 °C flow/return with a 20 °C room) = room heat loss ÷ ((mean water temperature − room temperature) ÷ 50)^${f2(K.n)}. No extra margin is added.`];
+  const cover=`<div class="cov"><img class="logo" src="${typeof GALOGO!=='undefined'?GALOGO:''}" alt="Green Assessment"><p class="cct"><a href="mailto:Colin@GreenAssessment.ie">Colin@GreenAssessment.ie</a> \u00b7 <a href="https://www.GreenAssessment.ie">www.GreenAssessment.ie</a></p></div>`;
+  let h=`${cover}<h1>Room heat loss survey</h1><p class="sub">${nm}${S.addr?' · '+esc(S.addr):''}${p.eir?' · '+esc(p.eir):''}<br>Assessor: ${esc(p.assessor||'')} ${esc(p.date||'')}</p>
+  <div class="top"><div>${kv([['Total design heat loss','<b>'+fi(D.Q)+' W ('+(D.Q/1000).toFixed(2)+' kW)</b>'],['Heated floor area',f2(D.A)+' m²'],['Average',D.A>0?fi(D.Q/D.A)+' W/m²':''],['Outside design temperature',f1(K.to)+' °C'],['Heated rooms',D.rooms.length],...(D.off.length?[['Not heated (not included)',esc(D.off.join(', '))]]:[])])}</div></div>
+  <h2 style="margin-top:12px">Room summary</h2>${tb(['Floor','Room','Temp °C','Area m²','Fabric W','Ventilation W','Total W','W/m²',...flH.map(f=>'Radiator ΔT50 W at '+f)],sum,'',tot)}
+  <p class="note">The total is the sum of the room heat losses, which is what the emitters need. Heat flowing between rooms nets out across the whole house, so a heat pump sized on the whole house can be a little smaller than this sum.</p><h3>How it is worked out</h3><ul class="as">${asm.map(a=>`<li>${a}</li>`).join('')}</ul>`;
+  D.rooms.slice().sort((a,b)=>(a.r.fl||0)-(b.r.fl||0)).forEach(x=>{const fab=x.E.filter(e=>e.g==='f'),oth=x.E.filter(e=>e.g!=='f'),row=e=>[esc(e.el)+(e.note?`<br><span class="note">${esc(e.note)}</span>`:''),esc(e.dir),f2(e.A),f2(e.U),f2(e.A*e.U),f1(e.Ta),f1(e.dT),fi(e.W)];
+   const H=['Element','Facing','Area m²','U W/m²K','A × U W/K','Other side °C','ΔT K','Heat loss W'],fW=fab.reduce((t,e)=>t+e.W,0),oW=oth.reduce((t,e)=>t+e.W,0);
+   h+=`<section class="rm"><h2>${esc(x.r.name)} <span style="font:400 ${P?11:13}px system-ui;color:#5b6d72">${esc(FLn(x.r.fl||0))} · ${esc(rty(x.r))}</span></h2>
+   <div class="top"><div>${kv([['Design temperature',f1(x.Ti)+' °C'+(x.tD?' (default for '+esc(rty(x.r).toLowerCase())+')':' (entered)')],['Outside design temperature',f1(K.to)+' °C'],['Temperature difference',f1(x.dT)+' K'],['Floor area',f2(x.c.area)+' m²'],['Average height',f2(x.c.h)+' m'],['Volume',f2(x.V)+' m³'],['Year / age band',(x.yr||'Not entered')+(x.band?' / '+x.band:'')],['<b>Design heat loss</b>','<b>'+fi(x.Q)+' W</b>'+(x.c.area>0?' ('+fi(x.Q/x.c.area)+' W/m²)':'')]])}</div><div>${sketch(x)}</div></div>
+   <h3>Fabric heat loss to outside, the ground and unheated spaces</h3>${fab.length?tb(H,fab.map(row),'',['Total','',f2(fab.reduce((t,e)=>t+e.A,0)),'',f2(fab.reduce((t,e)=>t+e.A*e.U,0)),'','',fi(fW)]):'<p class="note">No exposed elements.</p>'}
+   ${oth.length?`<h3>Heat flow to neighbouring rooms and adjoining dwellings</h3>${tb(H,oth.map(row),'',['Total','','','','','','',fi(oW)])}<p class="note">A negative figure is heat gained from a warmer room next door.</p>`:''}
+   <h3>Thermal bridging and ventilation</h3>${tb(['Item','Working','Heat loss W'],[['Thermal bridging',`y ${f2(x.y)} × exposed area ${f2(x.tbA)} m² × ΔT ${x.tbA>0&&x.y>0?f1(x.tbW/x.y/x.tbA):'0'} K${x.E.some(e=>e.tb&&Math.abs(e.dT-x.dT)>.05)?' (area-weighted)':''}`,fi(x.tbW)],['Ventilation',`0.33 × ${f2(x.nb+x.nx)} air changes/h${x.nx>0?' ('+f2(x.nb)+(x.nbD?' default':' entered')+' + '+f2(x.nx)+' from '+fi(x.xm)+' m³/h of chimneys/flues)':x.nbD?' (default for the room type)':' (entered)'} × ${f2(x.V)} m³ × ${f1(x.dT)} K`,fi(x.vW)]],'',null)}
+   <h3>Total</h3>${tb(['Fabric','Neighbouring rooms','Thermal bridging','Ventilation','Design heat loss'],[[fi(fW),fi(oW),fi(x.tbW),fi(x.vW),'<b>'+fi(x.Q)+' W</b>']],'',null)}
+   <h3>Radiator sizing</h3>${tb(['Flow / return','Mean water °C','ΔT (mean water − room) K','Correction factor','Radiator output needed at ΔT50',...(x.ex!=null?['Existing radiators give','Enough?']:[])],x.rad.map(q=>[q.tf+' / '+q.tr+' °C',f1(q.mwt),f1(q.d),q.f>0?(q.f).toFixed(3):'–',q.req!=null?'<b>'+fi(q.req)+' W</b>':'Flow too low',...(x.ex!=null?[q.ex!=null?fi(q.ex)+' W':'–',q.ex!=null&&q.ex>=x.Q?'<span class="ok">Yes</span>':'<span class="bad">No, short by '+fi(x.Q-(q.ex||0))+' W</span>']:[])]),'',null)}
+   <p class="note">Correction factor = (ΔT ÷ 50)^${f2(K.n)}. Pick radiators whose catalogue (ΔT50) output adds up to at least the figure shown for the flow temperature you will run.${x.ex!=null?' Existing radiators: '+fi(x.ex)+' W at ΔT50 (entered).':''}</p></section>`});
+  if(!D.rooms.length)h+='<p class="note">No heated rooms drawn yet.</p>';
+  return`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${nm} - room heat loss</title><style>${pg}${css}</style>${P&&pj()?`<script>window.PagedConfig={auto:true,after:()=>{try{const pg=document.querySelector('.pagedjs_page'),fit=()=>{const z=Math.min(1,(innerWidth-28)/(pg?pg.offsetWidth:800));let st=document.getElementById('pvz');if(!st){st=document.createElement('style');st.id='pvz';document.head.appendChild(st)}st.textContent='@media screen{html,body{background:#e5e7eb}.pagedjs_pages{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px 0;zoom:'+z+'}.pagedjs_page{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}}'};fit();addEventListener('resize',fit)}catch(e){}try{parent.postMessage({pv:'done',pages:document.querySelectorAll('.pagedjs_page').length},'*')}catch(e){}}};<\/script><script src="${pj()}" onerror="parent.postMessage({pv:'fail'},'*')"><\/script>`:''}</head><body>${h}</body></html>`}
+ window.hlReport=hlReport;
+})();
+</script>
 <script>
-// installable app: offline cache + persistent storage (build 20261217-072726)
+// installable app: offline cache + persistent storage (build 20261217-110323)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Fabric Survey is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
