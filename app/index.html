@@ -2104,7 +2104,7 @@ function deapEntries(){const D=deapData(),T=tables(),r2=v=>v==null||v===''||isNa
   sec('3. Ventilation','3.3 Ventilation method',[kv('Ventilation method',hv('vent')),...(hv('vent')==='Balanced MVHR'?[kv('Heat recovery efficiency',h.mvhr||'Not entered','%'),kv('Specific fan power',h.sfp||'Not entered','W per l/s')]:[])])}
  // 4 Space heating
  {const C=heatCtl(),sec2=hv('sec')!=='None',shs=sec2?(+h.ssh||10):0;
-  sec('4. Space heating','4.1 Controls and responsiveness',[kv('Heating type','Individual'),kv('Heating system group',HGRP[C.g]||''),kv('System',hv('sys')),kv('Heat emitters',hv('emit')),kv('Control category',C.cat+(C.adj?' (temperature adjustment '+(C.adj>0?'+':'')+C.adj+' °C)':'')),...(C.resp?[kv('Responsiveness category',C.resp)]:[]),...(C.ilk!=null?[kv('Boiler interlock',C.ilk?'Yes':'No')]:[])]);
+  sec('4. Space heating','4.1 Controls and responsiveness',[kv('Heating type','Individual'),kv('Heating system group',HGRP[C.g]||''),kv('System',hv('sys')),kv('Heat emitters',hv('emit')),kv('Control category',C.cat+(C.adj?' (temperature adjustment '+(C.adj>0?'+':'')+C.adj+' °C)':'')),...(C.resp?[kv('Responsiveness category',C.resp)]:[]),...(C.ilk!=null?[kv('Boiler interlock',C.ilk?'Yes':'No')]:[]),...(()=>{const A=heatAuto(),nt=Math.min(A.ntrv,A.nrad);return[kv('Number of radiators',A.nrad),kv('Radiators with TRVs',nt),kv('Radiators with TRVs (%)',A.nrad?Math.round(nt/A.nrad*100):'No radiators recorded',A.nrad?'%':'')]})()]);
   sec('4. Space heating','4.2 Pumps and fans',[kv('Central heating pumps',pumpN()||'None'),...(hv('sys')==='Oil boiler'?[kv('Oil boiler fuel pump',hv('oilp'))]:[]),...(isBoiler()&&hv('flue')==='Room sealed'&&/gas|LPG/i.test(hv('fuel'))?[kv('Flue fan','Yes (room-sealed gas boiler)')]:[])]);
   sec('4. Space heating','4.3 Heat sources',[kv('Main space heating system',hv('sys')),kv('Fuel',hv('fuel')),kv('Make and model',[h.mk,h.md,h.q].filter(Boolean).join(' ')),kv('HARP reference',h.harp||''),kv('Efficiency',h.eff||'Not entered','%'),kv('Efficiency source',hv('effs')),...(isBoiler()?[kv('Condensing',hv('cond')),kv('Combi',hv('comb')),kv('Flue',hv('flue'))]:[]),kv('Heats water',hv('hw')==='From main system'?'Yes':'No'),kv('Fraction of heat from main system',(100-shs)/100),kv('Secondary heating system',hv('sec')),...(sec2?[kv('Secondary make and model',[h.smk,h.smd,h.sq].filter(Boolean).join(' ')),kv('Secondary fuel',hv('sfuel')),kv('Secondary efficiency',h.seff||'Not entered','%'),kv('Fraction of heat from secondary system',shs/100)]:[])]);
   sec('4. Space heating','4.4 Summer internal temperature',[note('Not recorded in the survey. Complete the applicable entries in DEAP.')])}
@@ -2476,7 +2476,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
 })();
 </script>
 <script>
-// installable app: offline cache + persistent storage (build 20261217-150117)
+// installable app: offline cache + persistent storage (build 20261217-152822)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Fabric Survey is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
