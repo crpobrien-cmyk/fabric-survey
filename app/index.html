@@ -2242,8 +2242,67 @@ $('#rdB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!RD)return
 $('#crB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CR)return;CR.it.nt=ntV(e.target.value)});
 {const _cs=csBody;csBody=function(){_cs.apply(this,arguments);if(CS)$('#csB').insertAdjacentHTML('beforeend',ntBox(CS.it.nt,'data-ntx="1"'))}}
 $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return;CS.it.nt=ntV(e.target.value)});
-</script><script>
-// installable app: offline cache + persistent storage (build 20261216-171403)
+</script><script id="hli-indicator">
+/* ===== HLI indicator (plan mode) =====
+   Self-contained add-on. To remove it, delete this whole <script id="hli-indicator"> block. Nothing else uses it.
+   HLI = (fabric A×U + thermal bridging + ventilation heat loss) ÷ total floor area, W/K per m².
+   Inputs come from the DEAP entries (deapEntries). Ground floor U-values use the DEAP guide Table 2.13 defaults by P/A and age band;
+   ventilation follows the DEAP/SAP infiltration worksheet with no air test (default structural values), averaged over 12 months of wind. */
+(function(){
+ // DEAP guide Table 2.13 (formerly S8). Columns: A–E, F–G, H–I, J, K. Band L is 0.21. Rows P/A 0.1 … 1.0 or more.
+ const T213={solid:[[.27,.23,.19,.17,.14],[.46,.38,.29,.26,.19],[.61,.48,.36,.31,.22],[.73,.57,.41,.34,.24],[.84,.64,.44,.37,.25],[.94,.7,.47,.39,.26],[1.02,.74,.49,.4,.27],[1.1,.79,.51,.42,.27],[1.16,.82,.52,.43,.28],[1.23,.85,.54,.44,.28]],
+  susp:[[.27,.25,.22,.2,.17],[.44,.39,.32,.28,.22],[.56,.48,.37,.33,.24],[.65,.55,.42,.36,.26],[.73,.6,.45,.38,.27],[.8,.64,.47,.4,.28],[.85,.68,.49,.41,.28],[.9,.71,.5,.42,.29],[.94,.73,.52,.43,.29],[.98,.76,.53,.44,.3]]};
+ const COL={A:0,B:0,C:0,D:0,E:0,F:1,G:1,H:2,I:2,J:3,K:4};
+ // Monthly average wind speeds (m/s) used for the effective air change rate.
+ const WIND=[5.1,5.0,4.9,4.4,4.3,3.8,3.8,3.7,4.0,4.3,4.5,4.7];
+ const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n};
+ const bandOf=v=>{v=String(v||'').trim();if(/^\d{4}$/.test(v))return ageBand(+v);const m=/^([A-L])\b/.exec(v);return m?m[1]:null};
+ function floorU(kind,pa,band){if(!band)band='A';if(band==='L')return .21;const T=T213[kind],c=COL[band]??0,x=Math.min(1,Math.max(.1,pa))*10,i=Math.min(9,Math.floor(x)-1),f=x-1-i;
+  return i>=9?T[9][c]:T[i][c]+(T[i+1][c]-T[i][c])*f}
+ window.hliCalc=function(){
+  const E=deapEntries(),secT=t=>(E.find(s=>s.t===t)||{items:[]}).items,kv=(t,l)=>{const x=secT(t).find(i=>i.kv&&i.kv[0]===l);return x?x.kv[1]:undefined},tbl=(t,title)=>secT(t).find(i=>i.rows&&i.t===title);
+  const TFA=num(kv('2.1 Floors','Total floor area')),V=num(kv('2.1 Floors','Total volume')),nSt=num(kv('2.1 Floors','Number of storeys'))||1,miss=[];
+  if(!TFA||!V)return null;
+  // fabric: walls, roofs, doors, windows from the totals check
+  let AU=0,A=0;const T=tbl('2.8 Totals check','Fabric totals (compare with the totals in DEAP)');
+  if(!(T?T.rows:[]).some(r=>r[0]==='Roofs'))miss.push('no roof drawn');
+  (T?T.rows:[]).forEach(r=>{if(/^Floors/.test(r[0]))return;const a=num(r[2]),au=num(r[3]);A+=a||0;if(au==null){if(a>.005)miss.push(r[0]+' U-value missing')}else AU+=au});
+  // ground floors: Table 2.13 defaults
+  let fAU=0;const FE=tbl('2.1 Floors','Floor entries (heat loss floors)');
+  (FE?FE.rows:[]).forEach(r=>{const a=num(r[3]),p=num(r[4])||0,ty=String(r[2]);if(!a)return;
+   if(/Heated basement/.test(ty)){let o=null;try{o=bsU()}catch(e){}if(o&&o.U!=null){fAU+=o.U*o.hl;A+=o.hl;return}}
+   const u=floorU(/^Suspended/.test(ty)?'susp':'solid',p/a,bandOf(r[5]));fAU+=u*a;A+=a});
+  AU+=fAU;
+  // thermal bridging
+  const pr=S.prop||{},tb=d0('prop','tbm'),y=/User/.test(tb)?(num(pr.yv)??.15):/0\.08/.test(tb)?.08:.15,HTB=y*A;
+  // ventilation (no air test: DEAP default structural values)
+  const n=k=>num(kv('3.1 Infiltration due to openings','Number of '+k))||0,
+   m3=40*n('chimneys')+20*n('open flues')+40*n('flueless gas fires')+10*n('extract fans')+10*n('passive vents'),op=m3/V;
+  let inf;const apt=num(pr.apt);
+  if(apt)inf=apt/20+op;
+  else{const st=kv('3.2 Structural air tightness','Structure type'),sp=String(d0('prop','susp')),ds=num(kv('3.2 Structural air tightness','Draught stripped'))||0;
+   inf=op+(nSt-1)*.1+(/Timber|steel/.test(st)?.25:.35)+(/unsealed/i.test(sp)?.2:/sealed/i.test(sp)?.1:0)+(/^Yes/.test(d0('prop','lobby'))?0:.05)+(.25-.2*ds/100)}
+  const sh=1-.075*(num(d0('prop','shel'))||0),vm=hv('vent'),eta=(num((S.heat||{}).mvhr)||0)/100;
+  const ne=WIND.map(w=>{const x=inf*sh*w/4;if(vm==='Balanced MVHR')return x+.5*(1-eta);return x>=1?x:.5+.5*x*x}),neff=ne.reduce((t,x)=>t+x,0)/12,HV=.33*neff*V;
+  const HLC=AU+HTB+HV;
+  return{hli:HLC/TFA,HLC,AU,fAU,HTB,HV,neff,TFA,V,miss}};
+ const st=document.createElement('style');st.textContent=`#hli{display:none;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;font:600 13px/1.4 system-ui,sans-serif;color:#fff;background:#64748b;cursor:default;white-space:nowrap}
+ body.fsm #hli{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9000;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+ body[data-view="edit"] #hli{display:flex}#hli small{font-weight:400;opacity:.9}#hli.ok{background:#15803d}#hli.mid{background:#b45309}#hli.hi{background:#b91c1c}`;document.head.appendChild(st);
+ const el=document.createElement('div');el.id='hli';const pt=document.querySelector('header .pt'),place=()=>{const fs=document.body.classList.contains('fsm');if(fs||!pt){if(el.parentNode!==document.body)document.body.appendChild(el)}else if(el.previousElementSibling!==pt)pt.after(el)};place();new MutationObserver(place).observe(document.body,{attributes:true,attributeFilter:['class']});
+ let tm=0;function upd(){clearTimeout(tm);tm=setTimeout(()=>{if(document.body.dataset.view!=='edit')return;let o=null;try{o=hliCalc()}catch(e){console.warn('HLI',e)}
+  if(!o||!isFinite(o.hli)){el.className='';el.innerHTML='HLI <small>draw rooms to see it</small>';el.title='';return}
+  const v=o.hli;el.className=v<=2?'ok':v<=2.3?'mid':'hi';
+  el.innerHTML=`HLI ${v.toFixed(2)} <small>${v<=2?'under 2.0':v<=2.3?'under 2.3':'over 2.3'}${o.miss.length?' · '+o.miss.join(', '):''}</small>`;
+  el.title=`Heat loss ${o.HLC.toFixed(0)} W/K = fabric ${o.AU.toFixed(0)} (floors ${o.fAU.toFixed(0)}) + thermal bridging ${o.HTB.toFixed(0)} + ventilation ${o.HV.toFixed(0)}\nTotal floor area ${o.TFA.toFixed(1)} m²`+'\nHeat pump grant limits: 2.0, or 2.3 with conditions'},500)}
+ window.hliUpd=upd;
+ const _r=refresh;refresh=function(){const r=_r.apply(this,arguments);upd();return r};
+ const _s=show;show=function(v){const r=_s.apply(this,arguments);upd();return r};
+ upd();
+})();
+</script>
+<script>
+// installable app: offline cache + persistent storage (build 20261217-001726)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Fabric Survey is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
