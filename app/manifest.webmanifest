@@ -1,6 +1,6 @@
 {
- "name": "Fabric Survey",
- "short_name": "Fabric Survey",
+ "name": "Green Assessment Studio",
+ "short_name": "GA Studio",
  "description": "BER/DEAP fabric survey",
  "start_url": "./",
  "scope": "./",
