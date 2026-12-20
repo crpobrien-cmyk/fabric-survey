@@ -2304,14 +2304,12 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
    Self-contained add-on. To remove it, delete this whole <script id="hli-indicator"> block. Nothing else uses it.
    HLI = (fabric A×U + thermal bridging + ventilation heat loss) ÷ total floor area, W/K per m².
    Inputs come from the DEAP entries (deapEntries). Ground floor U-values use the DEAP guide Table 2.13 defaults by P/A and age band;
-   ventilation follows the DEAP/SAP infiltration worksheet with no air test (default structural values), averaged over 12 months of wind. */
+   ventilation follows the DEAP/SAP infiltration worksheet with no air test (default structural values) (adjusted infiltration, no monthly wind factor, as DEAP shows it). */
 (function(){
  // DEAP guide Table 2.13 (formerly S8). Columns: A–E, F–G, H–I, J, K. Band L is 0.21. Rows P/A 0.1 … 1.0 or more.
  const T213={ub:T213UB,solid:[[.27,.23,.19,.17,.14],[.46,.38,.29,.26,.19],[.61,.48,.36,.31,.22],[.73,.57,.41,.34,.24],[.84,.64,.44,.37,.25],[.94,.7,.47,.39,.26],[1.02,.74,.49,.4,.27],[1.1,.79,.51,.42,.27],[1.16,.82,.52,.43,.28],[1.23,.85,.54,.44,.28]],
   susp:[[.27,.25,.22,.2,.17],[.44,.39,.32,.28,.22],[.56,.48,.37,.33,.24],[.65,.55,.42,.36,.26],[.73,.6,.45,.38,.27],[.8,.64,.47,.4,.28],[.85,.68,.49,.41,.28],[.9,.71,.5,.42,.29],[.94,.73,.52,.43,.29],[.98,.76,.53,.44,.3]]};
  const COL={A:0,B:0,C:0,D:0,E:0,F:1,G:1,H:2,I:2,J:3,K:4};
- // Monthly average wind speeds (m/s) used for the effective air change rate.
- const WIND=[5.1,5.0,4.9,4.4,4.3,3.8,3.8,3.7,4.0,4.3,4.5,4.7];
  const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n};
  const bandOf=v=>{v=String(v||'').trim();if(/^\d{4}$/.test(v))return ageBand(+v);const m=/^([A-L])\b/.exec(v);return m?m[1]:null};
  function floorU(kind,pa,band){if(!band)band='A';if(band==='L')return .21;const T=T213[kind],c=COL[band]??0,x=Math.min(1,Math.max(.1,pa))*10,i=Math.min(9,Math.floor(x)-1),f=x-1-i;
@@ -2330,6 +2328,9 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
    if(/Heated basement/.test(ty)){let o=null;try{o=bsU()}catch(e){}if(o&&o.U!=null){fAU+=o.U*o.hl;A+=o.hl;fA+=o.hl;return}}
    if(/^Exposed \/ semi/.test(ty)){fAU+=(T214[bandOf(r[5])||'A']??1.2)*a;A+=a;fA+=a;return}
    const u=floorU(/^Suspended/.test(ty)?'susp':/above unheated basement/.test(ty)?'ub':'solid',p/a,bandOf(r[5]));fAU+=u*a;A+=a;fA+=a});
+  // windows and glazed doors: DEAP uses the effective U with curtains, 1/(1/U + 0.04)
+  let gAdj=0;const WT=tbl('2.6 Windows','Windows grouped as entered in DEAP'),DT=tbl('2.5 Doors','Doors'),eff=(a,u)=>{if(a&&u)gAdj+=a*(u-1/(1/u+.04))};
+  (WT?WT.rows:[]).forEach(r=>eff(num(r[3]),num(r[4])));(DT?DT.rows:[]).forEach(r=>{if(/counted as a window/i.test(String(r[0])))eff(num(r[3]),num(r[4]))});AU-=gAdj;
   AU+=fAU;
   // thermal bridging
   const pr=S.prop||{},tb=d0('prop','tbm'),y=/User/.test(tb)?(num(pr.yv)??.15):/0\.08/.test(tb)?.08:.15,HTB=y*A;
@@ -2341,9 +2342,10 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
   else{const st=kv('3.2 Structural air tightness','Structure type'),sp=String(d0('prop','susp')),ds=num(kv('3.2 Structural air tightness','Draught stripped'))||0;
    inf=op+(nSt-1)*.1+(/Timber|steel/.test(st)?.25:.35)+(/unsealed/i.test(sp)?.2:/sealed/i.test(sp)?.1:0)+(/^Yes/.test(d0('prop','lobby'))?0:.05)+(.25-.2*ds/100)}
   const sh=1-.075*(num(d0('prop','shel'))||0),vm=hv('vent'),eta=(num((S.heat||{}).mvhr)||0)/100;
-  const ne=WIND.map(w=>{const x=inf*sh*w/4;if(vm==='Balanced MVHR')return x+.5*(1-eta);return x>=1?x:.5+.5*x*x}),neff=ne.reduce((t,x)=>t+x,0)/12,HV=.33*neff*V;
+  // DEAP's HLI uses the adjusted infiltration rate with no monthly wind factor (checked against a DEAP dwelling report, 20 Dec 2026)
+  const x=inf*sh,neff=vm==='Balanced MVHR'?x+.5*(1-eta):x>=1?x:.5+.5*x*x,HV=.33*neff*V;
   const HLC=AU+HTB+HV;
-  return{hli:HLC/TFA,HLC,AU,fAU,fA,HTB,HV,neff,TFA,V,miss}};
+  return{hli:HLC/TFA,HLC,AU,fAU,fA,gAdj,inf,HTB,HV,neff,TFA,V,miss}};
  const st=document.createElement('style');st.textContent=`#hli{display:none;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;font:600 13px/1.4 system-ui,sans-serif;color:#fff;background:#64748b;cursor:default;white-space:nowrap}
  body.fsm #hli{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9000;box-shadow:0 1px 4px rgba(0,0,0,.3)}
  body[data-view="edit"] #hli{display:flex}#hli small{font-weight:400;opacity:.9}#hli.ok{background:#15803d}#hli.mid{background:#b45309}#hli.hi{background:#b91c1c}`;document.head.appendChild(st);
@@ -2754,7 +2756,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
 })();
 </script>
 <script>
-// installable app: offline cache + persistent storage (build 20261220-092408)
+// installable app: offline cache + persistent storage (build 20261220-210225)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Green Assessment Studio is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
