@@ -2325,11 +2325,11 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
   if(!(T?T.rows:[]).some(r=>r[0]==='Roofs'))miss.push('no roof drawn');
   (T?T.rows:[]).forEach(r=>{if(/^Floors/.test(r[0]))return;const a=num(r[2]),au=num(r[3]);A+=a||0;if(au==null){if(a>.005)miss.push(r[0]+' U-value missing')}else AU+=au});
   // ground floors: Table 2.13 defaults
-  let fAU=0;const FE=tbl('2.1 Floors','Floor entries (heat loss floors)');
+  let fAU=0,fA=0;const FE=tbl('2.1 Floors','Floor entries (heat loss floors)');
   (FE?FE.rows:[]).forEach(r=>{const a=num(r[3]),p=num(r[4])||0,ty=String(r[2]);if(!a)return;
-   if(/Heated basement/.test(ty)){let o=null;try{o=bsU()}catch(e){}if(o&&o.U!=null){fAU+=o.U*o.hl;A+=o.hl;return}}
-   if(/^Exposed \/ semi/.test(ty)){fAU+=(T214[bandOf(r[5])||'A']??1.2)*a;A+=a;return}
-   const u=floorU(/^Suspended/.test(ty)?'susp':/above unheated basement/.test(ty)?'ub':'solid',p/a,bandOf(r[5]));fAU+=u*a;A+=a});
+   if(/Heated basement/.test(ty)){let o=null;try{o=bsU()}catch(e){}if(o&&o.U!=null){fAU+=o.U*o.hl;A+=o.hl;fA+=o.hl;return}}
+   if(/^Exposed \/ semi/.test(ty)){fAU+=(T214[bandOf(r[5])||'A']??1.2)*a;A+=a;fA+=a;return}
+   const u=floorU(/^Suspended/.test(ty)?'susp':/above unheated basement/.test(ty)?'ub':'solid',p/a,bandOf(r[5]));fAU+=u*a;A+=a;fA+=a});
   AU+=fAU;
   // thermal bridging
   const pr=S.prop||{},tb=d0('prop','tbm'),y=/User/.test(tb)?(num(pr.yv)??.15):/0\.08/.test(tb)?.08:.15,HTB=y*A;
@@ -2343,7 +2343,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
   const sh=1-.075*(num(d0('prop','shel'))||0),vm=hv('vent'),eta=(num((S.heat||{}).mvhr)||0)/100;
   const ne=WIND.map(w=>{const x=inf*sh*w/4;if(vm==='Balanced MVHR')return x+.5*(1-eta);return x>=1?x:.5+.5*x*x}),neff=ne.reduce((t,x)=>t+x,0)/12,HV=.33*neff*V;
   const HLC=AU+HTB+HV;
-  return{hli:HLC/TFA,HLC,AU,fAU,HTB,HV,neff,TFA,V,miss}};
+  return{hli:HLC/TFA,HLC,AU,fAU,fA,HTB,HV,neff,TFA,V,miss}};
  const st=document.createElement('style');st.textContent=`#hli{display:none;align-items:center;gap:6px;padding:3px 12px;border-radius:999px;font:600 13px/1.4 system-ui,sans-serif;color:#fff;background:#64748b;cursor:default;white-space:nowrap}
  body.fsm #hli{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:9000;box-shadow:0 1px 4px rgba(0,0,0,.3)}
  body[data-view="edit"] #hli{display:flex}#hli small{font-weight:400;opacity:.9}#hli.ok{background:#15803d}#hli.mid{background:#b45309}#hli.hi{background:#b91c1c}`;document.head.appendChild(st);
@@ -2501,8 +2501,156 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
  window.hlReport=hlReport;
 })();
 </script>
+<script id="ratings-grants">
+/* ===== Ratings and grants tab =====
+   Self-contained add-on. To remove it, delete this whole <script id="ratings-grants"> block. Nothing else uses it.
+   1) Fabric ratings: area-weighted average U-value per element, banded with the SEAI BER Advisory Report
+      "Energy efficiency bands" (Very poor / Poor / Fair / Good / Very good). HLI uses hliCalc() from the HLI block.
+   2) SEAI grants: amounts and rules in GR below (checked on seai.ie 20 Dec 2026). Update GR when SEAI changes them. */
+(function(){
+ // ---- Energy efficiency bands. Limits run Very poor | Poor | Fair | Good | Very good.
+ const BANDS=['Very poor','Poor','Fair','Good','Very good'],BC=['#f3b0a4','#f8c9a4','#f7f0a6','#c3e2b4','#9fd38f'],BI=['#b42318','#c2410c','#a16207','#3f7d20','#166534'];
+ const LIM={hli:[4,3,2.3,1],roof:[1.35,.38,.31,.13],cav:[1.44,.83,.46,.21],oth:[1.35,.72,.39,.21],floor:[1,.7,.53,.3],win:[3.1,2.5,1.9,1.1],door:[3.35,2.7,2.1,1.8]};
+ const bandOf=(k,v)=>{if(v==null||!isFinite(v))return null;const t=LIM[k];return v>t[0]?0:v>t[1]?1:v>t[2]?2:v>=t[3]?3:4};
+ const rng=k=>{const t=LIM[k],f=x=>x.toFixed(k==='hli'?2:k==='win'||k==='door'?2:2);return['> '+f(t[0]),f(t[0])+' – '+f(t[1]),f(t[1])+' – '+f(t[2]),f(t[2])+' – '+f(t[3]),'< '+f(t[3])]};
+ // ---- SEAI grant amounts by house type: [apartment, mid terrace, semi-d / end of terrace, detached]
+ const GR={checked:'20 Dec 2026',
+  attic:[1100,1400,1500,2000],atticPlus:[1400,1800,1900,2500],
+  cwi:[700,850,1300,1800],iwi:[1500,2000,3500,4500],ewi:[3000,3500,6000,8000],
+  win:[1500,1800,3000,4000],door:800,doorMax:2,
+  hp:[11500,14500,14500,14500],hpUnit:10500,hpCH:2000,hpScrap:2000,hpA2A:9500,hpRepl:[4500,6500,6500,6500],hpTA:200,
+  ctrl:700,pv1:700,pv2:200,pvMax:1800,bat:600,solar:1200,ber:50,
+  oss:{floor:3500,vent:1500,air:1000}};
+ const LINKS=[['Individual energy upgrade grants','https://www.seai.ie/grants/home-energy-grants/individual-grants'],['Heat pump grant','https://www.seai.ie/grants/home-energy-grants/individual-grants/heat-pump-systems'],['Windows and doors grant','https://www.seai.ie/grants/home-energy-grants/individual-grants/windows-and-doors'],['Solar electricity grant','https://www.seai.ie/grants/home-energy-grants/individual-grants/solar-electricity-grant'],['Fully funded upgrades (Warmer Homes)','https://www.seai.ie/grants/home-energy-grants/fully-funded-upgrades-for-certain-homeowners']];
+ const eur=n=>'€'+Math.round(n).toLocaleString('en-IE'),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const num=v=>{const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n};
+ const htype=()=>{const t=String((S.prop||{}).type||'');return /Apartment|Maisonette/.test(t)?0:/Mid/.test(t)?1:/Semi|End/.test(t)?2:/Detached/.test(t)?3:-1};
+ const yearBuilt=()=>{const y=parseInt(S.year||(S.prop||{}).year);return y>1600?y:null};
+
+ // ---- Element averages
+ function ratings(){
+  const E2=deapEntries(),sec=t=>(E2.find(s=>s.t===t)||{items:[]}).items,tb=(t,re)=>sec(t).find(i=>i.rows&&(!re||re.test(i.t))),out={};
+  const avg=(rows,ai,ui,lab)=>{let A=0,AU=0,miss=0;const parts=[];rows.forEach(r=>{const a=num(r[ai]),u=num(r[ui]);if(!a)return;if(u==null){miss+=a;return}A+=a;AU+=a*u;parts.push({n:lab(r),a,u})});return{a:A,u:A?AU/A:null,miss,parts}};
+  const rf=tb('2.2 Roofs');out.roof=avg(rf?rf.rows:[],2,5,r=>[r[0],r[1]].filter(Boolean).join(', '));
+  // walls: exposed + semi-exposed walls, cavity constructions banded separately from the rest
+  let D=null;try{D=deapData()}catch(e){}
+  const cav={a:0,au:0,miss:0,parts:new Map()},oth={a:0,au:0,miss:0,parts:new Map()};
+  (D?D.WL:[]).forEach(w=>{const a=(+w.en||0)+(+w.sn||0),u=num(w.u);if(a<.005)return;const g=/cavity/i.test(w.con||'')?cav:oth;if(u==null){g.miss+=a;return}g.a+=a;g.au+=a*u;
+   const k=[w.part,w.con,w.ins&&w.ins!=='None'?w.ins:'',u.toFixed(2)].join('|');const p=g.parts.get(k)||{n:[w.part,w.con,w.ins&&w.ins!=='None'?w.ins+(w.im?' '+w.im+' mm':''):'no added insulation'].filter(Boolean).join(', '),a:0,u};p.a+=a;g.parts.set(k,p)});
+  const fin=g=>({a:g.a,u:g.a?g.au/g.a:null,miss:g.miss,parts:[...g.parts.values()]});out.cav=fin(cav);out.oth=fin(oth);
+  out.cavUnfilled=(D?D.WL:[]).filter(w=>/cavity/i.test(w.con||'')&&!/filled/i.test(w.con||'')&&!/Cavity fill|Partial fill/.test(w.ins||'')).reduce((t,w)=>t+(+w.en||0)+(+w.sn||0),0);
+  const wn=tb('2.6 Windows');out.win=avg(wn?wn.rows:[],3,4,r=>r[0]+(r[1]?', '+r[1]:''));
+  const dr=tb('2.5 Doors');out.door=avg(dr?dr.rows:[],3,4,r=>r[0]+(r[1]?', '+r[1]:''));out.nDoors=(dr?dr.rows:[]).reduce((t,r)=>t+(+r[2]||0),0);
+  let H=null;try{H=typeof hliCalc==='function'?hliCalc():null}catch(e){}
+  out.floor=H&&H.fA?{a:H.fA,u:H.fAU/H.fA,miss:0,parts:[],note:'DEAP default floor U-values (Table 2.13) from area, exposed perimeter and age band'}:{a:0,u:null,miss:0,parts:[]};
+  out.hli=H&&isFinite(H.hli)?{u:H.hli,miss:H.miss||[]}:{u:null,miss:[]};
+  ['roof','cav','oth','floor','win','door','hli'].forEach(k=>{out[k].b=bandOf(k,out[k].u)});
+  return out}
+ window.grRatings=ratings;
+
+ // ---- Grants
+ function grants(R){
+  const y=yearBuilt(),ht=htype(),HT=['Apartment','Mid terrace','Semi-detached / end of terrace','Detached'][ht],amt=a=>ht<0?'Up to '+eur(Math.max(...a)):eur(a[ht]),
+   pre=lim=>y==null?'check':y<lim,good=b=>b!=null&&b>=3,rows=[],add=(m,g,st,why)=>rows.push({m,g,st,why});
+  const yTxt=lim=>y==null?'Year of construction not entered: the home must be built and occupied before '+lim+'.':y<lim?'Built '+y+' (before '+lim+').':'Built '+y+': only homes built and occupied before '+lim+' qualify.';
+  const elig=lim=>{const p=pre(lim);return p==='check'?'check':p?'yes':'no'};
+  // attic
+  {const e=elig(2011);let st=e==='no'?'no':e==='check'?'check':'yes',why=yTxt(2011);
+   if(R.roof.u==null)why+=' No roof entered, so the roof rating is unknown.';else if(good(R.roof.b)){why+=` Roof is already ${BANDS[R.roof.b]} (U ${R.roof.u.toFixed(2)}), so little to gain.`;if(st==='yes')st='low'}else why+=` Roof is ${BANDS[R.roof.b]} (U ${R.roof.u.toFixed(2)}).`;
+   if(ht===0)why+=' Apartments qualify only if top floor (no apartment above).';
+   why+=` Enhanced rate ${amt(GR.atticPlus)} for first-time buyers (bought from 2025), welfare recipients and HAP/RAS landlords. Not if an attic grant was paid before at this MPRN.`;
+   add('Attic insulation',amt(GR.attic),st,why)}
+  // cavity walls
+  {const e=elig(2011),hasCav=R.cav.a+R.cav.miss>0;let st,why=yTxt(2011);
+   if(!hasCav){st='na';why='No cavity walls in the survey.'}
+   else if(R.cavUnfilled<.5){st='low';why+=' The cavity walls are already filled.'}
+   else{st=e==='no'?'no':e==='check'?'check':'yes';why+=` ${R.cavUnfilled.toFixed(1)} m² of unfilled cavity wall.`+(R.cav.b!=null?` Cavity walls are ${BANDS[R.cav.b]} (U ${R.cav.u.toFixed(2)}).`:'')}
+   add('Cavity wall insulation',amt(GR.cwi),st,why+' Higher rate for welfare recipients and HAP/RAS landlords.')}
+  // internal / external wall insulation
+  {const e=elig(2011),wb=[R.cav,R.oth].filter(x=>x.b!=null),worst=wb.length?Math.min(...wb.map(x=>x.b)):null;let st=e==='no'?'no':e==='check'?'check':'yes',why=yTxt(2011);
+   if(worst==null)why+=' No wall U-values yet.';else if(good(worst)){why+=' Walls are already '+BANDS[worst]+'.';if(st==='yes')st='low'}else why+=' Worst wall type is '+BANDS[worst]+'.';
+   if(y&&y<1919)why+=' Traditional (pre-1919) homes are directed to the Traditional Homes Pilot through a One Stop Shop instead.';
+   why+=' A second, different wall measure is allowed (e.g. cavity fill then dry lining).';
+   add('Internal wall insulation (dry lining)',amt(GR.iwi),st,why);add('External wall insulation',amt(GR.ewi),st,'As above. One wall insulation grant per type.')}
+  // windows and doors
+  const wallsGood=[R.cav,R.oth].filter(x=>x.a>0).every(x=>good(x.b))&&(R.cav.a+R.oth.a>0),roofGood=good(R.roof.b),fabricOK=wallsGood&&roofGood,hliOK=R.hli.u!=null&&R.hli.u<=2.3&&!R.hli.miss.length;
+  {const e=elig(2011);let st=e==='no'?'no':e==='check'?'check':fabricOK||hliOK?'yes':'cond',why=yTxt(2011)+(y&&y<2011?' Extensions built from 2011 on are excluded.':'');
+   why+=fabricOK?' Attic and walls are Good or better, so the insulation condition is met.':hliOK?` HLI ${R.hli.u.toFixed(2)} is 2.3 or below, so the condition is met.`:` Needs attic and walls rated Good or Very good (roof ${R.roof.b!=null?BANDS[R.roof.b]:'unknown'}, walls ${wallsGood?'Good+':'below Good'}), or an HLI of 2.3 or less after the works${R.hli.u!=null?' (now '+R.hli.u.toFixed(2)+')':''}.`;
+   const ww=R.win;if(ww.u!=null&&ww.u<=1.4){why+=` Windows already average U ${ww.u.toFixed(2)}.`;if(st==='yes')st='low'}
+   add('Windows',amt(GR.win),st,why+' New windows must be U 1.4 or better and replace single or double glazing. Paid once per home; not all windows need replacing.');
+   let sd=st;const nd=R.nDoors||0;if(R.door.u!=null&&R.door.u<=1.4&&sd==='yes')sd='low';
+   add('External doors',eur(GR.door)+' per door, up to '+GR.doorMax+' ('+eur(GR.door*Math.min(GR.doorMax,Math.max(nd,1)))+(nd?' for '+Math.min(nd,GR.doorMax)+' of '+nd+' door'+(nd>1?'s':''):'')+')',sd,'Same insulation condition as windows. Must replace inefficient doors.'+(R.door.u!=null?` Doors now average U ${R.door.u.toFixed(2)} (${BANDS[R.door.b]}).`:''))}
+  // heat pump
+  {const e=elig(2021),sys=String(hv('sys')||''),isHP=/heat pump/i.test(sys);let st=e==='no'?'no':e==='check'?'check':'yes',why=yTxt(2021);
+   if(isHP){why+=` Main heating is already a heat pump: replacement grant ${amt(GR.hpRepl)} only if the existing heat pump was never grant-aided (no central heating or scrappage parts).`}
+   else{why+=` Bundle: up to ${eur(GR.hpUnit)} heat pump, ${eur(GR.hpCH)} central heating upgrade where needed, ${eur(GR.hpScrap)} boiler scrappage (removing oil/gas/storage/solid fuel, or no central heating now).`}
+   if(R.hli.u==null)why+=' HLI not available yet.';else if(R.hli.u<=2.3)why+=` HLI ${R.hli.u.toFixed(2)} (2.3 or less)${y&&y<2007?': with a published BER showing this, a self-declaration replaces the technical assessment':''}.`;
+   else{why+=` HLI ${R.hli.u.toFixed(2)} is over 2.3.`+(y&&y>=2007?' Built 2007 or later, so no technical assessment is needed.':' Pre-2007 home: a technical assessment is needed and fabric upgrades are likely to be advised first.');if(st==='yes'&&!(y&&y>=2007))st='cond'}
+   add(isHP?'Heat pump (replacement)':'Heat pump (air/ground/exhaust air to water)',isHP?amt(GR.hpRepl):amt(GR.hp),st,why);
+   add('Heat pump technical assessment',eur(GR.hpTA),st==='no'?'no':y&&y>=2007?'nn':R.hli.u!=null&&R.hli.u<=2.3?'nn':st,'Paid only with a heat pump grant. Needed for homes built before 2007 unless a valid BER shows HLI 2.3 or less.');
+   add('Air to air heat pump',eur(GR.hpA2A),e==='no'?'no':e==='check'?'check':'yes',yTxt(2021)+' Does not provide hot water.')}
+  {const e=elig(2011);add('Heating controls',eur(GR.ctrl),e==='no'?'no':e==='check'?'check':'yes',yTxt(2011))}
+  // solar
+  {const e=elig(2025),pv=IT().some(it=>(it.pv||[]).some(a=>a.type!=='Thermal')),th=IT().some(it=>(it.pv||[]).some(a=>a.type==='Thermal'));
+   add('Solar PV',`${eur(GR.pv1)}/kWp to 2 kWp + ${eur(GR.pv2)}/kWp to 4 kWp, max ${eur(GR.pvMax)}`,pv?'low':e==='no'?'no':e==='check'?'check':'yes',yTxt(2025)+(pv?' Solar PV is already recorded on this home; not available if PV was grant-aided before.':' Not available if PV was grant-aided before.')+' Enhanced rate (up to €8,400, or €9,000 with a battery) for some welfare recipients.');
+   add('Battery (5 kWh or more)',eur(GR.bat),e==='no'?'no':e==='check'?'check':'yes','Flat rate, with or without solar PV.');
+   add('Solar water heating',eur(GR.solar),th?'low':'check',(th?'A solar thermal system is already recorded. ':'')+'Check the year rule on SEAI before quoting.')}
+  add('Post-works BER',eur(GR.ber),'yes','Required for every individual grant; the €50 is paid with it.');
+  return{rows,HT,y}}
+
+ // ---- UI
+ const ST={yes:['Qualifies','#166534','#dcfce7'],cond:['Not yet','#9a3412','#ffedd5'],low:['Little benefit','#475569','#e2e8f0'],no:['Not eligible','#991b1b','#fee2e2'],check:['Check','#854d0e','#fef9c3'],na:['Not applicable','#475569','#f1f5f9'],nn:['Not needed','#475569','#f1f5f9']};
+ const st=document.createElement('style');st.textContent=`body[data-view=grants] #grS{display:flex}
+ #grS .gmain{padding:20px;max-width:1100px;width:100%;margin:0 auto}#grS h2{font:600 22px Georgia,serif;margin:18px 0 6px}#grS h3{margin:14px 0 6px;font-size:15px}
+ #grS table{font-size:13px;margin-bottom:6px}#grS td,#grS th{padding:5px 6px;vertical-align:top}#grS td.l,#grS th.l{text-align:left}
+ #grS .bd{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:600;color:#111;white-space:nowrap}
+ #grS .bandkey td{color:#111;text-align:center;font-size:12px}#grS .bandkey th{text-align:center}#grS .bandkey td.l,#grS .bandkey th.l{text-align:left}
+ #grS .pt2{font-size:12px;color:var(--mut)}#grS .stt{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:600;font-size:12px;white-space:nowrap}
+ #grS .why{text-align:left;font-size:12.5px;max-width:520px}#grS .gsum{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 4px}#grS .gsum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+ #grS details{margin-top:4px}#grS summary{cursor:pointer;color:var(--acc)}#grS .gtab{display:flex;gap:6px;margin:6px 0 2px}#grS .gtab button.on{font-weight:600}`;document.head.appendChild(st);
+ const sc=document.createElement('section');sc.id='grS';sc.className='scr';
+ sc.innerHTML='<div class="top"><button id="grBack" class="ic" aria-label="Back">‹</button><div class="pt"><h1 id="grName" style="font-size:18px;margin:0">Ratings and grants</h1><span id="grAddr" class="mut"></span></div><span class="gtab"><button id="grT1" class="on">Fabric ratings</button><button id="grT2">Grants</button></span></div><div class="gmain" id="grB"></div>';
+ const anchor=document.getElementById('dash');anchor.after(sc);
+ let from='dash',tab=1;
+ function bandCell(b){return b==null?'<span class="mut">Not enough data</span>':`<span class="bd" style="background:${BC[b]}">${BANDS[b]}</span>`}
+ function ratingsHtml(R){
+  const row=(k,label,o,unit)=>{const u=o.u==null?'–':o.u.toFixed(2);let ex='';
+   if(o.parts&&o.parts.length>1||(o.parts&&o.parts.length===1&&k!=='hli'))ex=`<details><summary>${o.parts.length} part${o.parts.length>1?'s':''}</summary><table>${o.parts.map(p=>`<tr><td class="l">${E(p.n)}</td><td>${p.a.toFixed(2)} m²</td><td>U ${p.u.toFixed(2)}</td><td>${bandCell(bandOf(k,p.u))}</td></tr>`).join('')}</table></details>`;
+   if(o.note)ex+=`<div class="pt2">${E(o.note)}</div>`;if(o.miss>.005)ex+=`<div class="pt2">${o.miss.toFixed(2)} m² has no U-value and is left out.</div>`;if(k==='hli'&&o.miss.length)ex+=`<div class="pt2">${E(o.miss.join(', '))}</div>`;
+   return`<tr><td class="l"><b>${label}</b>${ex}</td><td>${o.a!=null&&k!=='hli'?(o.a?o.a.toFixed(2)+' m²':'–'):''}</td><td><b>${u}</b> <span class="pt2">${unit}</span></td><td class="l">${bandCell(o.b)}</td></tr>`};
+  const rows=[row('hli','Heat Loss Indicator (HLI)',R.hli,'W/K·m²'),row('roof','Roofs',R.roof,'W/m²K')];
+  if(R.cav.a>0||R.cav.miss>0)rows.push(row('cav','Walls: cavity',R.cav,'W/m²K'));if(R.oth.a>0||R.oth.miss>0||!(R.cav.a>0))rows.push(row('oth','Walls: other',R.oth,'W/m²K'));
+  rows.push(row('floor','Floors',R.floor,'W/m²K'),row('win','Windows',R.win,'W/m²K'),row('door','Doors',R.door,'W/m²K'));
+  const key=[['hli','Heat Loss Indicator','W/K·m²'],['roof','Roof U-value','W/m²K'],['cav','Walls: cavity','W/m²K'],['oth','Walls: other','W/m²K'],['floor','Floor U-value','W/m²K'],['win','Windows U-value','W/m²K'],['door','Doors U-value','W/m²K']];
+  return`<p class="eyebrow">Fabric classification</p><h2>Element ratings</h2><p class="mut" style="margin:0 0 8px">Each element is rated on its average U-value, weighted by area, using the SEAI BER Advisory Report energy efficiency bands. Walls, windows and doors use the same U-values as the DEAP entries; floors use the DEAP default floor U-values; the HLI is the one shown on the plan.</p>
+  <table><tr><th class="l">Element</th><th>Area</th><th>Average U-value</th><th class="l">Rating</th></tr>${rows.join('')}</table>
+  <h3>Energy efficiency bands</h3><table class="bandkey"><tr><th class="l">Element</th><th class="l">Unit</th>${BANDS.map((b,i)=>`<th style="background:${BI[i]};color:#fff">${b}</th>`).join('')}</tr>${key.map(([k,l,un])=>`<tr><td class="l" style="color:inherit">${l}</td><td class="l" style="color:inherit">${un}</td>${rng(k).map((x,i)=>`<td style="background:${BC[i]}">${x}</td>`).join('')}</tr>`).join('')}</table>
+  <p class="pt2">Source: SEAI DEAP / BER Advisory Report, section 4.5 Energy Efficiency Indicators. A value on a boundary takes the better band.</p>`}
+ function grantsHtml(R){const G=grants(R),n=k=>G.rows.filter(r=>r.st===k).length;
+  return`<p class="eyebrow">SEAI grants</p><h2>Grant eligibility</h2><div class="gsum"><div>House type<br><b>${G.HT||'Not entered'}</b></div><div>Year built<br><b>${G.y||'Not entered'}</b></div><div>HLI<br><b>${R.hli.u!=null?R.hli.u.toFixed(2):'–'}</b></div><div>Qualifies<br><b>${n('yes')}</b></div><div>Not yet / check<br><b>${n('cond')+n('check')}</b></div></div>
+  ${G.HT?'':'<p class="mut">Set the house type in Property details to see the amount for this home; the highest (detached) amount is shown meanwhile.</p>'}
+  <table><tr><th class="l">Measure</th><th class="l">Grant</th><th class="l">Status</th><th class="l">Why</th></tr>${G.rows.map(r=>{const s=ST[r.st]||ST.check;return`<tr><td class="l"><b>${E(r.m)}</b></td><td class="l">${E(r.g)}</td><td class="l"><span class="stt" style="color:${s[1]};background:${s[2]}">${s[0]}</span></td><td class="why">${E(r.why)}</td></tr>`}).join('')}</table>
+  <h3>General rules (individual grants)</h3><ul class="why" style="max-width:none">
+  <li>Apply and get the grant offer before buying materials or starting work. SEAI-registered contractors only. One grant per measure per home (MPRN).</li>
+  <li>Open to owner-occupiers, landlords, holiday home owners, companies, charities and Approved Housing Bodies. Not means-tested.</li>
+  <li>Grants can't be more than the cost of the works. Accept the offer within 30 days and finish within 8 months.</li></ul>
+  <h3>Other routes</h3><ul class="why" style="max-width:none">
+  <li><b>One Stop Shop</b>: a provider manages a whole-house upgrade to at least BER B2, with the grants taken off the price. It adds grants not available individually: floor insulation ${eur(GR.oss.floor)}, mechanical ventilation ${eur(GR.oss.vent)}, airtightness ${eur(GR.oss.air)}, plus project management.</li>
+  <li><b>Warmer Homes Scheme</b>: free upgrades for owner-occupiers on a qualifying welfare payment (e.g. Fuel Allowance), homes built and occupied before 2006${G.y?(G.y<2006?' (this home qualifies on age)':' (this home is too new)'):''}. Priority for pre-1993 homes rated E, F or G.</li></ul>
+  <p class="pt2">Amounts and rules checked on seai.ie on ${GR.checked}. Always confirm on SEAI before advising a client: ${LINKS.map(([t,u])=>`<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}</p>`}
+ function grUI(){$('#grName').textContent=(S.name||'Assessment')+': ratings and grants';$('#grAddr').textContent=S.addr||'';$('#grT1').classList.toggle('on',tab===1);$('#grT2').classList.toggle('on',tab===2);
+  let R=null;try{R=ratings()}catch(e){console.warn('ratings',e)}
+  $('#grB').innerHTML=!R?'<p class="mut">Draw rooms first to see ratings and grants.</p>':tab===1?ratingsHtml(R):grantsHtml(R)}
+ window.grUI=grUI;
+ const _s=show;show=function(v){if(v==='grants'){const cur=document.body.dataset.view;if(cur&&cur!=='grants')from=cur;if(typeof FSM!=='undefined'&&FSM.on)fsToggle(false);document.body.dataset.view='grants';grUI();sc.scrollTop=0;return}return _s.apply(this,arguments)};
+ $('#grBack').onclick=()=>show(from==='edit'?'edit':'dash');$('#grT1').onclick=()=>{tab=1;grUI()};$('#grT2').onclick=()=>{tab=2;grUI()};
+ // entry points: dashboard icon and plan header button
+ const di=document.createElement('button');di.className='ic';di.id='dGr';di.title='Ratings and grants';di.setAttribute('aria-label','Ratings and grants');di.textContent='€';di.onclick=()=>show('grants');const dd=document.getElementById('dDeap');dd&&dd.after(di);
+ const hb=document.createElement('button');hb.id='bGr';hb.textContent='Ratings & grants';hb.onclick=()=>show('grants');const bd=document.getElementById('bDeap');bd&&bd.after(hb);
+})();
+</script>
 <script>
-// installable app: offline cache + persistent storage (build 20261219-115517)
+// installable app: offline cache + persistent storage (build 20261220-090531)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Green Assessment Studio is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
