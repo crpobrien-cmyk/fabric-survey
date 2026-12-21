@@ -37,6 +37,7 @@ tfoot td{font-weight:700}.sc{overflow-x:auto}
 .win{stroke:var(--win);stroke-width:8}.door{stroke:var(--door);stroke-width:8}.op{cursor:pointer}
 .lb{fill:var(--ink);text-anchor:middle;pointer-events:none}.dl{fill:var(--mut);text-anchor:middle;pointer-events:none}
 .pl *{vector-effect:non-scaling-stroke}
+.nrg{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}.nrg button{min-height:46px}#nrD label.nrl{display:block}#nrD label.nrl input{width:100%;box-sizing:border-box;margin-top:3px}.wlb2{display:grid;gap:8px}.wlb2 button{min-height:46px;text-align:left}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(560px,92vw)}
 textarea.nt,dialog textarea.nt{display:block;width:100%;height:64px;min-height:40px;resize:vertical;box-sizing:border-box;padding:6px 8px;font:inherit;font-size:14px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px}.ntw{margin:8px 0}.ntw .rl{display:block;margin-bottom:3px}
 dialog textarea:not(.nt){width:100%;height:240px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px}
@@ -119,9 +120,11 @@ body.fsm #cmp{right:auto;left:10px;bottom:48px}#cmp{position:absolute;right:10px
 <div class="wdg"><div><span class="rl">THICKNESS (MM)</span><input id="wdTh" type="number" step="5" min="10" inputmode="numeric"></div><div><span class="rl">EXPOSURE</span><select id="wdE"><option value="1">Exposed</option><option value="2">Semi-exposed</option><option value="0">Not exposed</option></select></div></div>
 <div class="wdg"><div><span class="rl">CONSTRUCTION</span><select id="wdC2"></select></div><div><span class="rl">ORIGINAL WALL U-VALUE</span><input id="wdU0" type="number" step="0.01" min="0" inputmode="decimal"></div></div><div id="wdIns"></div><div id="wdUc" style="margin:4px 0 8px"></div>
 <span class="rl">THERMAL MASS</span><select id="wdM"><option>Use floor setting</option><option>Light</option><option>Medium</option><option>Heavy</option></select>
-<p class="mut" id="wdMn">A wall setting overrides the floor's thermal mass input for this wall only.</p><p class="mut" id="wdTn"></p><p class="mut" id="wdN">Changing the length locks it automatically. Unlock it to let it adjust with other dimensions in this room; neighbouring rooms stay in place.</p>
+<p class="mut" id="wdMn">A wall setting overrides the floor's thermal mass input for this wall only.</p><p class="mut" id="wdTn"></p><p class="mut" id="wdN">Changing the length locks it automatically. The room’s unlocked walls adjust to fit, and its corners keep their angles. Neighbouring rooms stay in place.</p>
 <div class="ntw"><span class="rl">NOTES</span><textarea class="nt" id="wdNt" rows="2" placeholder="Add a note about this wall"></textarea></div>
 <div class="row sbar" style="justify-content:flex-end"><button id="wdC">Cancel</button><button id="wdS" class="on">Save</button></div></dialog>
+<dialog id="wlD" aria-labelledby="wlTt"><div class="rfh"><h2 id="wlTt">These lengths don't fit together</h2><button id="wlX" aria-label="Close">&times;</button></div><p id="wlM" style="margin:10px 0"></p><div class="wlb2"><button id="wlU" class="on"></button><button id="wlK"></button></div></dialog>
+<dialog id="nrD" aria-labelledby="nrTt"><div class="rfh"><h2 id="nrTt">New room</h2><button id="nrX" aria-label="Close">&times;</button></div><label class="nrl"><span class="rl">NAME (OPTIONAL)</span><input id="nrN" autocomplete="off" placeholder="Blank = named from the type"></label><p class="mut" style="margin:10px 0 6px">Pick the room type, then draw the room.</p><div class="nrg" id="nrG"></div><div class="row" style="justify-content:flex-end;margin-top:12px"><button id="nrC">Cancel</button><button id="nrS">Choose later</button></div></dialog>
 <dialog id="roD"><div class="rfh"><h2 id="rdTt">Roof details</h2><button id="rdX" aria-label="Close">&times;</button></div><div id="rdB"></div>
 <div class="row sbar" style="justify-content:space-between"><span class="row" style="margin:0"><button class="del" id="rdDel">Delete roof</button><button id="rdShape">Edit shape on plan</button></span><span class="row" style="margin:0"><button id="rdC">Cancel</button><button id="rdOk" class="on">Add roof</button></span></div></dialog>
 <dialog id="crD"><div class="rfh"><h2>Custom roof</h2><button id="crX" aria-label="Close">&times;</button></div><p class="mut" style="margin:0 0 8px">Sketch each flat roof surface, say how many of that shape there are and where it is, and give its insulation. Custom roofs are not drawn on the plan.</p><div id="crB"></div>
@@ -286,7 +289,7 @@ function draw(){$('#plan').setAttribute('class',tool);
  if(drag&&drag.rect){const[a,b]=[drag.rect,cur];g+=`<rect x="${Math.min(a[0],b[0])}" y="${Math.min(a[1],b[1])}" width="${Math.abs(a[0]-b[0])}" height="${Math.abs(a[1]-b[1])}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-dasharray="6 4"/>`}
  if(calPts.length){g+=calPts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${5/k}" fill="var(--bad)"/>`).join('')+(calPts.length===2?`<line x1="${calPts[0][0]}" y1="${calPts[0][1]}" x2="${calPts[1][0]}" y2="${calPts[1][1]}" stroke="var(--bad)" stroke-width="2"/>`:'')}
  svg.innerHTML=`<g class="pl" transform="scale(${k}) translate(${-V.x} ${-V.y})">${g}</g>`;
- $('#tip').textContent=S.rooms.length||tool!=='select'?TIPS[tool]||'':'Start with Rectangle room or Draw room, then click on the plan.'}
+ $('#tip').textContent=S.rooms.length||tool!=='select'?((tool==='rect'||tool==='room')&&NR?'Drawing: '+(NR.name||NR.type)+'. ':'')+(TIPS[tool]||''):'Start with Rectangle room or Draw room, then click on the plan.'}
 
 function sched(){const C=calc();const wk={},vt={};let sn=0;let rooms='',ops='',fa=0,en=0,wa=0,da=0;const byDir={};
  S.rooms.forEach((r,ri)=>{const c=C[ri];fa+=c.area;sn+=c.walls.reduce((t,w)=>t+w.snet,0);for(const[k]of EQ)vt[k]=(vt[k]||0)+eqN(r,k);const net=c.walls.reduce((s,w)=>s+w.net,0);en+=net;
@@ -554,7 +557,18 @@ function all(){cmpUI();selUI();itemsUI();if(!$('#forms').firstChild)formsUI();re
  for(const[i,v]of[['pname','name'],['paddr','addr']])document.querySelector(`[data-f=${i}]`).value=S[v]||''}
 
 function wpt(e){const b=$('#plan').getBoundingClientRect();return[V.x+(e.clientX-b.left)/V.k,V.y+(e.clientY-b.top)/V.k]}
-function addRoom(pts){S.rooms.push({fl:F,name:'Room '+S.n++,h:S.floors[F].h+(F>0&&S.up?.25:0),pts,ex:pts.map(()=>true),ops:[]});sel={r:S.rooms.length-1};tool='select';all()}
+// room type / name picked before drawing (NR), used by the next room drawn
+let NR=null;
+function addRoom(pts){const r={fl:F,name:'Room '+S.n,h:S.floors[F].h+(F>0&&S.up?.25:0),pts,ex:pts.map(()=>true),ops:[]},x=NR;NR=null;
+ if(x&&x.type){r.rf={type:x.type};if(x.type==='Living room')r.rf.living=true;if(x.type==='Garage'){r.uh=1;toast('Garage marked as an unheated space. Untick it in the room panel if it is heated.')}roomAutoName(r,'Other',x.type)}
+ if(x&&x.name)r.name=x.name;if(/^Room \d+$/.test(r.name))S.n++;S.rooms.push(r);sel={r:S.rooms.length-1};tool='select';all()}
+function nrOpen(t){NR=null;$('#nrN').value='';$('#nrTt').textContent=t==='rect'?'New rectangle room':'New room';$('#nrG').innerHTML=RT.filter(v=>v!=='Conservatory'&&v!=='Other').concat('Other').map(v=>`<button data-nr="${esc(v)}">${esc(v)}</button>`).join('');$('#nrD').showModal();$('#nrG button').focus()}
+function nrGo(type){const name=$('#nrN').value.trim();NR=type||name?{type,name}:null;$('#nrD').close();draw()}
+$('#nrG').addEventListener('click',e=>{const b=e.target.closest('[data-nr]');if(b)nrGo(b.dataset.nr)});
+$('#nrN').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();nrGo('')}});
+$('#nrS').onclick=()=>nrGo('');
+const nrStop=()=>{NR=null;tool='select';draft=[];all()};
+$('#nrX').onclick=$('#nrC').onclick=()=>{$('#nrD').close();nrStop()};$('#nrD').addEventListener('cancel',nrStop);
 function bayVals(){const g=id=>{const e=$('#'+id);if(!e||e.value.trim()==='')return null;const n=parseFloat(e.value);return isNaN(n)?null:n};const sl=g('bsl');return{m:g('bm'),sl,sr:g('bsr')??sl,d:g('bd'),gap:g('bg')}}
 // bay geometry from measured lengths: sides are the sloping walls, d the depth out from the wall
 function bayGeo(W,V){const{m,sl,sr,d,gap}=V,c=W.c;if(m==null||sl==null||d==null)return{err:'Enter the middle length, side length and depth.'};
@@ -741,7 +755,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&FSM.on&&!document.querySelec
 
 function del(){if(!sel)return;if(sel.c!=null)return delCorner(sel.r,sel.c);const r=S.rooms[sel.r];if(sel.o!=null){r.ops.splice(sel.o,1);sel={r:sel.r}}else{const cid=S.rooms[sel.r].cs;S.rooms.splice(sel.r,1);if(cid)S.items=IT().filter(x=>!(x.kind==='cs'&&x.id===cid));sel=null}all()}
 
-$('#tools').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;if(t==='crf')return openCr();if(t==='disto')return distoClick();if(t==='dmeas')return distoMeasure();if(t==='undo')return undo();if(t==='copy')return cpSel();if(t==='redo')return redo();if(t==='fit'){fit();return draw()}if(t==='gs'){GS=!GS;try{localStorage.setItem('fs:gs',GS?'1':'0')}catch(_){}toast(GS?'Grid snap on: points round to 10 cm.':'Grid snap off: points still snap to walls, corners and lines, but not to the 10 cm grid.');return all()}if(t==='zin'||t==='zout')return zoomBy(t==='zin'?1.25:.8);if(t==='del')return delSel();if(t==='fs')return fsToggle();if(t==='shd'){SHD=SHD===''?'b':SHD==='b'?'a':'';try{localStorage.setItem('fs:shd',SHD)}catch(_){}toast(SHD==='b'?'Showing the floor below as a shadow. Corners and walls snap to it.':SHD==='a'?'Showing the floor above as a shadow. Corners and walls snap to it.':'Floor shadow off.');return all()}MO.clear();if(t!=='msel'&&t!=='merge')MS.clear();else if(tool!=='msel'&&tool!=='merge'){MS.clear();if(sel&&sel.r!=null&&sel.w==null&&sel.o==null)MS.add(sel.r)}tool=t;draft=[];calPts=[];all()});
+$('#tools').addEventListener('click',e=>{const t=e.target.dataset.t;if(!t)return;if(t==='crf')return openCr();if(t==='disto')return distoClick();if(t==='dmeas')return distoMeasure();if(t==='undo')return undo();if(t==='copy')return cpSel();if(t==='redo')return redo();if(t==='fit'){fit();return draw()}if(t==='gs'){GS=!GS;try{localStorage.setItem('fs:gs',GS?'1':'0')}catch(_){}toast(GS?'Grid snap on: points round to 10 cm.':'Grid snap off: points still snap to walls, corners and lines, but not to the 10 cm grid.');return all()}if(t==='zin'||t==='zout')return zoomBy(t==='zin'?1.25:.8);if(t==='del')return delSel();if(t==='fs')return fsToggle();if(t==='shd'){SHD=SHD===''?'b':SHD==='b'?'a':'';try{localStorage.setItem('fs:shd',SHD)}catch(_){}toast(SHD==='b'?'Showing the floor below as a shadow. Corners and walls snap to it.':SHD==='a'?'Showing the floor above as a shadow. Corners and walls snap to it.':'Floor shadow off.');return all()}MO.clear();if(t!=='msel'&&t!=='merge')MS.clear();else if(tool!=='msel'&&tool!=='merge'){MS.clear();if(sel&&sel.r!=null&&sel.w==null&&sel.o==null)MS.add(sel.r)}tool=t;draft=[];calPts=[];NR=null;all();if(t==='rect'||t==='room')nrOpen(t)});
 const sideIn=e=>{const f=e.target.dataset.f;if(!f)return;const v=e.target.value,r=S.rooms[sel?.r],o=r&&sel.o!=null?r.ops[sel.o]:null,n=parseFloat(v);
  if(f==='nt'){if(!r)return;const t=ntV(v);if(o)o.nt=t;else if(sel.w!=null){r.wd=r.wd||[];const d=r.wd[sel.w]=r.wd[sel.w]||{};d.nt=t}else r.nt=t;refresh();return}
  if(f==='pname')S.name=v;else if(f==='paddr')S.addr=v;else if(f==='pyear')S.year=v;
@@ -1146,25 +1160,67 @@ let WDI=null;
 function openWD(ri,wi){WDI={ri,wi};const r=S.rooms[ri],w=calc()[ri].walls[wi],d=(r.wd||[])[wi]||{},curved=!!(r.cv||[])[wi];
  $('#wdTt').textContent='Wall dimensions \u00b7 W'+(wi+1);$('#wdL').value=f2(w.len);$('#wdL').disabled=curved;$('#wdK').checked=!!(r.lk||[])[wi];$('#wdK').disabled=curved;
  $('#wdH').value=f2(w.hh);$('#wdTh').value=wtSet(d)?String(+d.wt):'';$('#wdTh').placeholder=wtDef(r,w)+' (floor '+(wtInt(w)?'internal':'external')+')';$('#wdTn').textContent='Leave thickness blank to use the floor\u2019s '+(wtInt(w)?'internal':'external')+' wall thickness ('+wtDef(r,w)+' mm). A value here overrides it for this wall only.';$('#wdE').value=w.ext?'1':w.semi?'2':'0';$('#wdNt').value=d.nt||'';$('#wdE').disabled=w.shared;{const F=wcFl(r.fl||0),fo=(a,v,fv)=>`<option value="">Floor setting (${esc(fv)})</option>`+a.map(x=>`<option${x===v?' selected':''}>${x}</option>`).join('');$('#wdC2').innerHTML=fo(WC,wcN(d.wc),F.wc);$('#wdC2').value=wcN(d.wc);$('#wdU0').value=d.wu0??'';$('#wdU0').placeholder=F.wu0>0?F.wu0+' (floor)':'blank = DEAP default';const own=d.wi!=null&&d.wi!=='';wdInsUI(r,wi,own?{...insSt(wiN(d.wi),d),same:false}:{...insSt(F.wi,F),same:true})}$('#wdM').value=tmCls(d.tm)||'Use floor setting';{const x=tmFl(r.fl||0),k=w.ext||w.semi?'ew':w.shared?'iw':'pw';$('#wdMn').textContent='Floor setting for this wall: '+x[k]+' ('+(k==='ew'?'external walls':k==='iw'?'internal partitions':'party / separating walls')+' on '+((S.floors[r.fl||0]||{}).name||'this floor')+'). Choose a value here to override it for this wall only.'}
- $('#wdN').textContent=curved?'This wall is curved, so its length follows the curve depth. Set the curve depth to 0 to type a length.':w.shared?'This wall is shared with another room, so it is not exposed. Changing the length locks it automatically.':'Changing the length locks it automatically. Unlock it to let it adjust with other dimensions in this room; neighbouring rooms stay in place.';
+ $('#wdN').textContent=curved?'This wall is curved, so its length follows the curve depth. Set the curve depth to 0 to type a length.':w.shared?'This wall is shared with another room, so it is not exposed. Changing the length locks it automatically.':'Changing the length locks it automatically. The room\u2019s unlocked walls adjust to fit, and its corners keep their angles. Neighbouring rooms stay in place.';
  $('#wdD').showModal()}
-function setLen(r,i,L){const P=r.pts,n=P.length,j=(i+1)%n,k=(i+2)%n,lk=a=>(r.lk||[])[a];
- const dx=P[j][0]-P[i][0],dy=P[j][1]-P[i][1],len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len,delta=L-len,nx=P[k][0]-P[j][0],ny=P[k][1]-P[j][1],nl=Math.hypot(nx,ny);
- const orth=n>3&&nl>0&&Math.abs((nx*ux+ny*uy)/nl)<.02;
- if(orth&&lk(k))return'Wall W'+(k+1)+' is locked. Unlock it first, or change its length instead.';
- if(!orth&&lk(j))return'Wall W'+(j+1)+' is locked. Unlock it first.';
- const rd=v=>Math.round(v*1000)/1000,ri=S.rooms.indexOf(r),B=ri>=0?rfBind(ri,orth?[j,k]:[j]):[];(orth?[j,k]:[j]).forEach(m=>{P[m]=[rd(P[m][0]+ux*delta),rd(P[m][1]+uy*delta)]});rfReshape(B);rfDone(B);return null}
+// Typed wall length. Walls keep their direction (so square corners stay square) and locked walls keep their length; the unlocked walls take up the change.
+// Order: keep walls that are in line in line, changing walls facing the other way first and then any unlocked wall; then the same without the lines; then sloping walls may also change angle.
+function fitWalls(P,i,L,lk){const n=P.length,E=P.map((p,a)=>{const q=P[(a+1)%n],x=q[0]-p[0],y=q[1]-p[1],l=Math.hypot(x,y);return{x,y,l,u:l>1e-9?[x/l,y/l]:[0,0]}}),dot=(p,q)=>p[0]*q[0]+p[1]*q[1],T=E[i];
+ // main direction of the room = the one most walls are square to
+ let ax=T.u,bs=-1;E.forEach(e=>{if(e.l<.01)return;let c=0;E.forEach(o=>{if(o.l>=.01&&Math.min(Math.abs(dot(e.u,o.u)),Math.abs(e.u[0]*o.u[1]-e.u[1]*o.u[0]))<.02)c+=1000+o.l});if(c>bs+1e-6){bs=c;ax=e.u}});
+ const ay=[-ax[1],ax[0]],sq=E.map(e=>e.l<.01||Math.min(Math.abs(dot(e.u,ax)),Math.abs(dot(e.u,ay)))<.02);
+ const cross=Q=>{const s=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);for(let a=0;a<n;a++)for(let b=a+2;b<n;b++){if(!a&&b===n-1)continue;const A=Q[a],B=Q[a+1],C=Q[b],D=Q[(b+1)%n];if(s(A,B,C)*s(A,B,D)<-1e-9&&s(C,D,A)*s(C,D,B)<-1e-9)return true}return false},cr0=cross(P);
+ // walls on one line (either side of a chimney breast, say) stay on one line where the locks allow it
+ const row=(from,to,d)=>{const m=Array(n).fill(0);for(let k=from;k!==to;k=(k+1)%n)m[k]=1;return{m,d,t:E.reduce((t,e,k)=>t+(m[k]?e.x*d[0]+e.y*d[1]:0),0)}},AL=[];
+ for(let a=0;a<n;a++)if(sq[a]&&E[a].l>=.01)for(let b=a+2;b<n;b++)if(sq[b]&&E[b].l>=.01&&Math.abs(dot(E[a].u,E[b].u))>.9998){const x=row((a+1)%n,b,[-E[a].u[1],E[a].u[0]]);if(Math.abs(x.t)<.01){AL.push(x);break}}
+ const ALL=Array(n).fill(1),CL=[{m:ALL,d:[1,0],t:0},{m:ALL,d:[0,1],t:0}];
+ // least change (weighted by length) that meets every row
+ const lin=(M,b)=>{const m=b.length,A=M.map((r,k)=>[...r,b[k]]),z=Math.max(...M.map((r,k)=>r[k]))*1e-9,at=[];let r=0;for(let c=0;c<m&&r<m;c++){let q=r;for(let k=r;k<m;k++)if(Math.abs(A[k][c])>Math.abs(A[q][c]))q=k;if(!(Math.abs(A[q][c])>z))continue;[A[r],A[q]]=[A[q],A[r]];for(let k=0;k<m;k++)if(k!==r){const f=A[k][c]/A[r][c];for(let j=c;j<=m;j++)A[k][j]-=f*A[r][j]}at.push([r++,c])}const x=Array(m).fill(0);at.forEach(([k,c])=>{x[c]=A[k][m]/A[k][c]});return x};
+ const run=(tv,can,turn,CN)=>{const V=E.map(e=>[e.x,e.y]);V[i]=tv;let C=[];E.forEach((e,a)=>{if(a===i||lk(a)||e.l<.01||!can(a))return;const w=e.l*e.l;if(turn&&!sq[a]){C.push({a,d:[1,0],w},{a,d:[0,1],w})}else C.push({a,d:e.u,w,mn:Math.min(e.l,.1)})});
+  const res=()=>CN.map(q=>q.t-V.reduce((t,v,k)=>t+(q.m[k]?dot(v,q.d):0),0)),off=()=>res().some(x=>Math.abs(x)>1e-4);
+  for(let g=0;g<=n&&off();g++){if(!C.length)return null;const cf=CN.map(q=>C.map(c=>q.m[c.a]?dot(c.d,q.d):0)),y=lin(cf.map(p=>cf.map(q=>C.reduce((t,c,k)=>t+c.w*p[k]*q[k],0))),res());
+   const D=C.map((c,k)=>c.w*y.reduce((t,v,j)=>t+v*cf[j][k],0)),low=C.map((c,k)=>c.mn!=null&&dot(V[c.a],c.d)+D[k]<c.mn-1e-9);
+   if(low.some(Boolean)){C.forEach((c,k)=>{if(low[k])V[c.a]=[c.d[0]*c.mn,c.d[1]*c.mn]});C=C.filter((c,k)=>!low[k]);continue}
+   C.forEach((c,k)=>{V[c.a]=[V[c.a][0]+c.d[0]*D[k],V[c.a][1]+c.d[1]*D[k]]});break}
+  if(off()||V.some((v,a)=>E[a].l>=.01&&Math.hypot(v[0],v[1])<.04))return null;
+  const Q=[];let c=P[i].slice(0,2);for(let k=0;k<n;k++){Q[(i+k)%n]=c;const v=V[(i+k)%n];c=[c[0]+v[0],c[1]+v[1]]}
+  return Math.sign(sgnArea(Q))!==Math.sign(sgnArea(P))||(!cr0&&cross(Q))?null:Q},solve=(tv,can,turn)=>(AL.length&&run(tv,can,turn,CL.concat(AL)))||run(tv,can,turn,CL);
+ const t0=[T.u[0]*L,T.u[1]*L],back=a=>dot(E[a].u,T.u)<-.98,any=()=>true,slope=a=>!sq[a];let Q=null;
+ if(n===3){ // a triangle is fixed by its three lengths; keep a square corner if it has one
+  Q=sq.filter(Boolean).length>1&&sq[i]?solve(t0,slope,true):null;
+  if(!Q){const a=E[(i+1)%3].l,b=E[(i+2)%3].l,x=(L*L+b*b-a*a)/(2*L),h2=b*b-x*x;if(h2<1e-4)return null;const h=Math.sqrt(h2)*Math.sign(sgnArea(P)),A=P[i];Q=[];Q[i]=A.slice(0,2);Q[(i+1)%3]=[A[0]+t0[0],A[1]+t0[1]];Q[(i+2)%3]=[A[0]+T.u[0]*x-T.u[1]*h,A[1]+T.u[1]*x+T.u[0]*h]}}
+ else{const al=AL.length?CL.concat(AL):null;Q=(al&&(run(t0,back,false,al)||run(t0,any,false,al)))||run(t0,back,false,CL)||run(t0,any,false,CL);
+  if(!Q&&!sq[i]){const x=dot([T.x,T.y],ax),y=dot([T.x,T.y],ay),mk=(p,q)=>[ax[0]*p+ay[0]*q,ax[1]*p+ay[1]*q];if(L>Math.abs(x))Q=solve(mk(x,Math.sign(y)*Math.sqrt(L*L-x*x)),any);if(!Q&&L>Math.abs(y))Q=solve(mk(Math.sign(x)*Math.sqrt(L*L-y*y),y),any)}
+  if(!Q)Q=solve(t0,slope,true)||solve(t0,any,true)}
+ if(!Q)return null;
+ // leave as many corners as possible where they were (a tie keeps the start of this wall in place)
+ for(const c of[0,1]){const D=Q.map((q,a)=>q[c]-P[a][c]),cnt=d=>D.filter(x=>Math.abs(x-d)<.0006).length;let s=0,m=cnt(0);D.forEach(d=>{const k=cnt(d);if(k>m){m=k;s=d}});Q.forEach(q=>{q[c]=Math.round((q[c]-s)*1000)/1000})}
+ return Q}
+// force: when the locked walls leave no room for L, let them change too. Returns null when done, or {locks:[wall]} / {bad:1} when it can't.
+function setLen(r,i,L,force){const P=r.pts,n=P.length,lk=a=>!!(r.lk||[])[a],W=Q=>Q.map((q,a)=>Math.hypot(Q[(a+1)%n][0]-q[0],Q[(a+1)%n][1]-q[1]));
+ let Q=fitWalls(P,i,L,lk);
+ if(!Q){const u=a=>{const p=P[a],q=P[(a+1)%n],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1;return[(q[0]-p[0])/l,(q[1]-p[1])/l]},t=u(i);
+  Q=fitWalls(P,i,L,a=>lk(a)&&u(a)[0]*t[0]+u(a)[1]*t[1]>-.98)||fitWalls(P,i,L,()=>false);if(!Q)return{bad:1};
+  if(!force){const o=W(P),w=W(Q);return{locks:o.map((v,a)=>({a,from:v,to:w[a]})).filter(x=>x.a!==i&&lk(x.a)&&Math.abs(x.to-x.from)>.0015)}}}
+ const ri=S.rooms.indexOf(r),mv=[];Q.forEach((q,a)=>{if(Math.hypot(q[0]-P[a][0],q[1]-P[a][1])>.0005)mv.push(a)});const B=ri>=0?rfBind(ri,mv):[];mv.forEach(a=>{P[a]=Q[a]});rfReshape(B);rfDone(B);return null}
+function wlAsk(x,i,L,len){const nm=x.locks.map(o=>'W'+(o.a+1)),one=nm.length===1,ls=x.locks.map(o=>`W${o.a+1} (${f2(o.from)} m)`).join(', ').replace(/, ([^,]*)$/,' and $1');
+ $('#wlM').textContent=`${ls} ${one?'is':'are'} locked, so with this room\u2019s shape and corners W${i+1} has to be ${f2(len)} m. You entered ${f2(L)} m.`;
+ $('#wlU').textContent=`Use ${f2(L)} m, and change `+x.locks.map(o=>`W${o.a+1} to ${f2(o.to)} m`).join(', ').replace(/, ([^,]*)$/,' and $1');
+ $('#wlK').textContent=`Keep W${i+1} at ${f2(len)} m and lock it`;$('#wlD').showModal()}
+$('#wlX').onclick=()=>$('#wlD').close();
+$('#wlU').onclick=()=>{$('#wlD').close();wdSave(true)};
+$('#wlK').onclick=()=>{$('#wlD').close();$('#wdL').value=f2(calc()[WDI.ri].walls[WDI.wi].len);$('#wdK').checked=true;wdSave()};
 $('#wdL').addEventListener('input',()=>{$('#wdK').checked=true});
 $('#wdX').onclick=$('#wdC').onclick=()=>$('#wdD').close();
-$('#wdS').onclick=()=>{const{ri,wi}=WDI,r=S.rooms[ri],w=calc()[ri].walls[wi],L=parseFloat($('#wdL').value),H=parseFloat($('#wdH').value),Tv=$('#wdTh').value.trim(),T=Tv===''?null:parseFloat(Tv);
+$('#wdS').onclick=()=>wdSave();
+function wdSave(force){const{ri,wi}=WDI,r=S.rooms[ri],w=calc()[ri].walls[wi],L=parseFloat($('#wdL').value),H=parseFloat($('#wdH').value),Tv=$('#wdTh').value.trim(),T=Tv===''?null:parseFloat(Tv);
  if(!(H>=1)||(T!==null&&!(T>=10))||(!$('#wdL').disabled&&!(L>=.1))){toast('Check the length, height and thickness values.');return}
- if(!$('#wdL').disabled&&Math.abs(L-w.len)>.004){const err=setLen(r,wi,L);if(err){toast(err);return}}
+ if(!$('#wdL').disabled&&Math.abs(L-w.len)>.004){const x=setLen(r,wi,L,force);if(x){if(x.locks&&x.locks.length)wlAsk(x,wi,L,w.len);else toast('That length does not fit this room\u2019s shape. Check the measurement, or drag the walls closer to the right shape first.');return}}
  r.lk=r.lk||[];r.lk[wi]=$('#wdK').disabled?undefined:$('#wdK').checked;
  r.wh=r.wh||[];r.wh[wi]=Math.abs(H-r.h)>1e-6?H:undefined;
  const d=(r.wd=r.wd||[])[wi]=(r.wd||[])[wi]||{};d.nt=ntV($('#wdNt').value);if(T===null)delete d.wt;else d.wt=Math.round(T);const tm=$('#wdM').value;if(tm==='Use floor setting')delete d.tm;else d.tm=tm;{const c=$('#wdC2').value;if(c)d.wc=c;else delete d.wc;const u0=parseFloat($('#wdU0').value);if(u0>0)d.wu0=String(u0);else delete d.wu0;const bx=$('#wdIns .insb');if(bx)insPut(d,insRead(bx),false)}
  if(!w.shared){{const ev2=$('#wdE').value;r.ex[wi]=ev2!=='0';r.se=r.se||[];r.se[wi]=ev2==='2'}}
  const C2=calc()[ri];r.ops.forEach(o=>{const l2=C2.walls[o.wall].len;if(o.pos>l2-o.w/2)o.pos=Math.max(o.w/2,l2-o.w/2)});
- $('#wdD').close();sel={r:ri,w:wi};selUI();refresh()};
+ $('#wdD').close();sel={r:ri,w:wi};selUI();refresh()}
 let guides=[];
 const cl=v=>v&&typeof v==='object'?JSON.parse(JSON.stringify(v)):v;
 const hist={u:[],r:[],last:null,t:0},IMG=new Map(),IMGR=[];
@@ -2761,7 +2817,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
 })();
 </script>
 <script>
-// installable app: offline cache + persistent storage (build 20261220-213317)
+// installable app: offline cache + persistent storage (build 20261221-224639)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of Green Assessment Studio is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
