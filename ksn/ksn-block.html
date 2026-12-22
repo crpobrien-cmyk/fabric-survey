@@ -1,0 +1,99 @@
+<script id="ksn-quantities">
+/* ===== KSN quantities =====
+   Counts what is ticked "KSN" around the app and prints it as its own PDF, separate from the fabric report.
+   Ticks are stored on the element they belong to:
+     walls      f.ksn (floor) / wall d.ksn = letters of the insulation layers done by KSN: c cavity, i internal, e external
+     roofs      it.ksn, crawl space it.crksn, custom roof section s.ksn, roof window w.ksn
+     openings   o.ksn        rooms   rf.kextr / rf.nkextr, rf.kvent / rf.nkvent
+     solar      array a.ksn, battery it.batksn
+   Measuring rules (Colin, 22 Dec 2026): EWI = outside length x height, internal insulation = inside of each room's external
+   walls, cavity = area of the external walls. All include the windows and doors. Windows and doors are counted in m2. */
+(function(){
+ const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),n2=v=>(Math.round((+v||0)*100)/100).toFixed(2),sum=(L,k)=>L.reduce((t,x)=>t+(+x[k]||0),0);
+ const FN=i=>(S.floors[i]||{}).name||'Floor '+((+i||0)+1),mmT=v=>v===''||v==null||v===0?'Not entered':String(v).replace(/\d+(\.\d+)?/g,'$& mm');
+
+ // Stretches of a wall that face outside, as [from,to] along the wall. Shared stretches are taken out.
+ function outRuns(w){if(!w.ext||w.bd)return[];const out=[];let t=0;(w.sh||[]).forEach(v=>{if(v[0]-t>.05)out.push([t,v[0]]);t=Math.max(t,v[1])});if(w.c-t>.05)out.push([t,w.c]);return out}
+
+ // Outside length of every external wall. Rooms are drawn to their inside faces, so at each end the wall grows or shrinks
+ // by the thickness of the wall it meets: + at an outside corner, - at an inside corner, + half an internal wall where the
+ // next room carries on in line. Bay and other angled corners use the same offset rule at their own angle.
+ function outsideLengths(C){const runs=[],res=new Map();
+  S.rooms.forEach((r,ri)=>C[ri].walls.forEach((w,i)=>outRuns(w).forEach(([a,b])=>{const u=[-w.on[1],w.on[0]],P=t=>[w.p[0]+w.dx*t/w.c,w.p[1]+w.dy*t/w.c],f=u[0]*w.dx+u[1]*w.dy>0,A={pt:P(a),v:a<.05?i:-1},B={pt:P(b),v:b>w.c-.05?(i+1)%C[ri].walls.length:-1};
+   const cv=(r.cv||[])[i]||0,t=wtOf(r,i,w)/1000;let len=b-a;if(Math.abs(cv)>.01){const s=Math.abs(cv),R=(w.c*w.c/4+s*s)/(2*s);len=w.len*(R+t*Math.sign(cv))/R}
+   runs.push({ri,i,fl:r.fl||0,iso:csIso(r),u,t,len,s:f?A:B,e:f?B:A})})));
+  const end=(x,k)=>{const o=k==='e'?'s':'e',me=x[k],n=C[x.ri].walls.length;let best=null,bd=.35;
+   runs.forEach(y=>{if(y===x||y.fl!==x.fl||y.iso!==x.iso)return;const d=Math.hypot(y[o].pt[0]-me.pt[0],y[o].pt[1]-me.pt[1])+(y.ri===x.ri?0:.02);if(d<bd){bd=d;best=y}});
+   const ai=me.v<0?-1:me.v===x.i?(x.i+n-1)%n:me.v,aw=ai<0?null:C[x.ri].walls[ai],nx=ai===me.v,iwE=!!aw&&(aw.sh||[]).some(v=>nx?v[0]<.05:v[1]>aw.c-.05),rd=aw&&(S.rooms[x.ri].wd||[])[ai],at=aw?(iwE&&!wtSet(rd)?+(wtFl(S.rooms[x.ri]).wti??WTI):wtOf(S.rooms[x.ri],ai,aw))/1000:0,inline=aw?Math.abs(aw.on[0]*x.u[0]+aw.on[1]*x.u[1])<.1:true;
+   if(!best){if(!aw||inline)return 0;return aw.semi||aw.isoL>.05?wtOf(S.rooms[x.ri],ai,aw)/1000:iwE?0:at/2}
+   const a=k==='e'?x.u:best.u,b=k==='e'?best.u:x.u,ph=Math.atan2(a[0]*b[1]-a[1]*b[0],a[0]*b[0]+a[1]*b[1]),other=best.ri!==x.ri,iw=other&&iwE&&!inline?at:0;
+   if(Math.abs(ph)<.06)return iw/2;
+   const g=(best.t-x.t*Math.cos(ph))/Math.sin(ph),cap=2*Math.max(best.t,x.t);return Math.max(-cap,Math.min(cap,g))+(ph<0?iw:0)};
+  runs.forEach(x=>{const k=x.ri+'.'+x.i;res.set(k,(res.get(k)||0)+Math.max(0,x.len+end(x,'s')+end(x,'e')))});return res}
+
+ function ksnData(){const C=calc(),OUT=outsideLengths(C),D={ewi:[],iwi:[],cwi:[],roof:[],win:[],door:[],ext:[],vent:[],pv:[],bat:[],left:[]};
+  S.rooms.forEach((r,ri)=>{const c=C[ri],fl=FN(r.fl),base={fi:r.fl||0,fl,room:r.name};
+   c.walls.forEach((w,i)=>{const K=wcOf(r,i),lay=WLAY[K.wi]||[],ks=ksnWall(r,i);if(!ks||w.bd)return;const L=wLens(w),up=w.upE+w.upS;if(L.e<.01&&L.s<.01&&up<.01)return;
+    // The floor's tick covers external walls only. A semi-exposed wall, a wall of an unheated space, or a wall under a room in roof approximation is counted when it is ticked itself.
+    const own=K.ovi,odd=L.e<.01&&L.s>=.01?'semi-exposed':csIso(r)?'in an unheated or isolated space':rApx(c)?'under a room in roof approximation':'';
+    lay.forEach((k,n)=>{const kk=k==='p'?'c':k;if(!ks.includes(kk))return;if(odd&&!own){D.left.push(`${fl}, ${r.name} W${i+1} (${odd})`);return}
+     const len=odd==='semi-exposed'?L.s:L.e,mm=[K.wit,K.wit2,K.wit3][n],op=w.ops.reduce((t,o)=>t+opA(o),0),x={...base,ri,wall:'W'+(i+1),dir:w.dir,h:w.hh,len,op,mm:mmT(mm),note:odd};
+     if(kk==='e'){const ol=L.e>=.01?(OUT.get(ri+'.'+i)||len):len;D.ewi.push({...x,ol,a:ol*w.hh+up})}
+     else if(kk==='i')D.iwi.push({...x,a:len*w.hh+up});
+     else{const l=len+(w.jx||0);D.cwi.push({...x,len:l,a:l*w.hh+up,fill:k==='p'?'Partial fill':'Full fill'})}})});
+   (r.ops||[]).forEach(o=>{if(!o.ksn||!c.walls[o.wall])return;const x={...base,wall:'W'+(o.wall+1),dir:c.walls[o.wall].dir,w:o.w,h:o.h,a:opA(o)};
+    if(o.type==='door')D.door.push({...x,what:dkName(o)});else D.win.push({...x,what:(wshDesc(o)||'Rectangular')+', '+(o.g||GL[1]).toLowerCase()})});
+   const f=r.rf||{};if(f.extr&&f.kextr)D.ext.push({...base,n:Math.max(1,+f.nkextr||1)});if(f.vent&&f.kvent)D.vent.push({...base,n:Math.max(1,+f.nkvent||1)})});
+  const insN=(it,F)=>insNm(it[F.ins],it[F.o],it[F.io],it[F.w],it[F.wt]),insT=(it,F)=>mmT(insMm(it[F.t],it[F.o],it[F.w])),at=t=>t===RFT[0]?'At ceiling level':t===RFT[2]?'Flat roof':'At the rafters';
+  IT().forEach(it=>{const fl=FN(it.fl),nm=it.name||'Roof',push=(where,a,ins,mm,o)=>D.roof.push({fi:it.fl||0,fl,nm,where,a,ins,mm,...o});
+   if(it.kind==='roof'){const apx=it.type===RFT[4]&&it.rir&&it.rira;
+    if(it.ksn){if(apx)push('Room in roof (floor area covered)',it.plan!=null?+it.plan:+it.area||0,insN(it,insF),insT(it,insF));
+     else roofSections(it).forEach(x=>push((it.type===RFT[4]?(it.rir?'Room in roof':'Vaulted ceiling'):at(it.type||RFT[0]))+(/^(Ceiling \(loft\)|Flat roof|Roof)$/.test(x.name)?'':', '+x.name.toLowerCase()),x.gross,insN(it,insF),insT(it,insF)))}
+    if(it.crksn){const w=crawl(it);if(w&&!w.none&&!w.off)push('Crawl space, '+(w.raf?'at the rafters':'at ceiling level'),w.a,insN(it,insFC),insT(it,insFC),{fi:w.b,fl:w.bn})}
+    (it.rw||[]).forEach(w=>w.ksn&&rwPush(it,w,fl,nm,w.n));
+    (it.pv||[]).forEach((a,i)=>{if(!a.ksn)return;const n=parseInt(a.n)||0,th=a.type==='Thermal',s=pvLayout(it,a).s;D.pv.push({fl,nm,arr:'Array '+(i+1),th,n,wp:th?0:+a.wp||0,kwp:th?0:n*(+a.wp||0)/1000,a:n*(+a.pw||0)*(+a.ph||0),face:s?FACET(s.face):''})});
+    if(it.batksn&&it.bat&&(it.pv||[]).some(a=>a.type!=='Thermal'))D.bat.push({fl,nm,kwh:+it.batkwh||0})}
+   else if(it.kind==='croof'){crSecs(it).forEach(x=>x.s.ksn&&push(at(x.s.type||RFT[2])+', '+x.lbl,x.gross,insN(x.s,insF),insT(x.s,insF)));(it.rw||[]).forEach(w=>w.ksn&&rwPush(it,w,fl,nm,Math.max(1,parseInt(w.n)||1)))}
+   else if(it.kind==='cs'&&it.mode==='sun'&&it.ksn){const G=csGeo(it);if(G.ok)push('Sun room roof',G.g.roof,insN(it,insF),insT(it,insF))}});
+  function rwPush(it,w,fl,nm,n){n=+n||0;D.win.push({fi:it.fl||0,fl,room:nm,wall:'Roof',dir:'',w:+w.w||0,h:+w.h||0,n,a:n*(+w.w||0)*(+w.h||0),what:'Roof window'+(n>1?' × '+n:'')})}
+  for(const k of['roof','win','door','ewi','iwi','cwi'])D[k].sort((a,b)=>a.fi-b.fi);
+  D.left=[...new Set(D.left)];return D}
+ window.ksnData=ksnData;
+
+ function ksnReport(o){const P=!!o.paged,p=S.prop||{},nm=E(S.name||'Survey'),D=ksnData();
+  const pg=P?`@page{size:A4 portrait;margin:15mm 13mm 16mm;@top-left{content:"${nm.replace(/["\\]/g,'')}";font:9px system-ui,sans-serif;color:#5b6d72}@top-right{content:"KSN quantities";font:9px system-ui,sans-serif;color:#5b6d72}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:9px system-ui,sans-serif;color:#5b6d72}@bottom-left{content:"Green Assessment";font:9px system-ui,sans-serif;color:#5b6d72}}`:'';
+  const css=`*{-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:${P?'10px':'14px'}/1.45 system-ui,sans-serif;color:#14262b;margin:${P?0:'24px auto'};${P?'':'max-width:900px;padding:0 16px;'}}h1{font:600 ${P?22:26}px Georgia,serif;margin:0 0 4px}.sub{color:#5b6d72;margin:0 0 12px}h2{font:600 ${P?15:18}px Georgia,serif;color:#1e4d3b;margin:16px 0 4px;padding-bottom:3px;border-bottom:2px solid #1e4d3b;break-after:avoid}
+  table{border-collapse:collapse;width:100%;font-size:${P?9:12.5}px;margin:4px 0 8px}tr,table.keep{break-inside:avoid}thead{display:table-header-group}th{background:#1e4d3b;color:#fff;font-weight:600;text-align:left;padding:${P?'3px 5px':'6px 8px'};vertical-align:bottom}td{border-bottom:1px solid #dde5e7;padding:${P?'3px 5px':'6px 8px'};vertical-align:top}td.r,th.r{text-align:right;white-space:nowrap}tr.t td{font-weight:700;background:#eef4f1;border-top:1.5px solid #1e4d3b}
+  table.sum{font-size:${P?11.5:15}px}table.sum td{padding:${P?'5px 7px':'8px 10px'}}table.sum td.r{font-weight:700}.note{color:#5b6d72;font-size:${P?8.6:12}px;margin:2px 0 6px}.cov{text-align:center;margin:0 0 10px}.cov .logo{width:${P?'80mm':'300px'};max-width:100%}.cov .cct{margin:2px 0 0;color:#40575c;font-size:${P?9.5:13}px}.cov a{color:inherit;text-decoration:none}`;
+  const tb=(hd,rows,tot)=>`<table${rows.length<16?' class="keep"':''}><thead><tr>${hd.map(([t,r])=>`<th${r?' class="r"':''}>${t}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((v,i)=>`<td${hd[i][1]?' class="r"':''}>${E(v)}</td>`).join('')}</tr>`).join('')}${tot?`<tr class="t">${tot.map((v,i)=>`<td${hd[i][1]?' class="r"':''}>${E(v)}</td>`).join('')}</tr>`:''}</tbody></table>`;
+  const A=[],m2=v=>n2(v)+' m²',R=[];
+  const wallNote=x=>x.wall+(x.note?' ('+x.note+')':'');
+  if(D.ewi.length){A.push(['External wall insulation',m2(sum(D.ewi,'a'))]);R.push(`<h2>External wall insulation</h2><p class="note">Outside length × height, windows and doors included. The outside length is worked out from the inside measurements plus the wall thickness at each corner.</p>`+tb([['Floor'],['Room'],['Wall'],['Facing'],['Insulation'],['Inside length m',1],['Outside length m',1],['Height m',1],['Area m²',1]],D.ewi.map(x=>[x.fl,x.room,wallNote(x),x.dir,x.mm,n2(x.len),n2(x.ol),n2(x.h),n2(x.a)]),['Total','','','','',n2(sum(D.ewi,'len')),n2(sum(D.ewi,'ol')),'',n2(sum(D.ewi,'a'))]))}
+  if(D.iwi.length){const G=new Map();D.iwi.forEach(x=>{const k=x.ri+'|'+x.mm;if(!G.has(k))G.set(k,{...x,L:[]});G.get(k).L.push(x)});A.push(['Internal wall insulation',m2(sum(D.iwi,'a'))]);
+   R.push(`<h2>Internal wall insulation</h2><p class="note">Inside length × height of the external walls in each room, windows and doors included.</p>`+tb([['Floor'],['Room'],['Insulation'],['Walls: length × height m'],['Area m²',1]],[...G.values()].map(g=>[g.fl,g.room,g.mm,g.L.map(x=>`${wallNote(x)} ${n2(x.len)} × ${n2(x.h)}`).join(', '),n2(sum(g.L,'a'))]),['Total','','','',n2(sum(D.iwi,'a'))]))}
+  if(D.cwi.length){A.push(['Cavity wall insulation',m2(sum(D.cwi,'a'))]);R.push(`<h2>Cavity wall insulation</h2><p class="note">Area of the external walls, windows and doors included. Lengths include the strip of outside wall behind the end of each internal wall.</p>`+tb([['Floor'],['Room'],['Wall'],['Facing'],['Fill'],['Length m',1],['Height m',1],['Area m²',1]],D.cwi.map(x=>[x.fl,x.room,wallNote(x),x.dir,x.fill,n2(x.len),n2(x.h),n2(x.a)]),['Total','','','','',n2(sum(D.cwi,'len')),'',n2(sum(D.cwi,'a'))]))}
+  if(D.roof.length){A.push(['Roof insulation',m2(sum(D.roof,'a'))]);R.push(`<h2>Roof insulation</h2><p class="note">Ceiling area where the insulation is at ceiling level, area along the slope where it is at the rafters. Roof windows included.</p>`+tb([['Floor'],['Roof'],['Where'],['Insulation'],['Thickness'],['Area m²',1]],D.roof.map(x=>[x.fl,x.nm,x.where,x.ins,x.mm,n2(x.a)]),['Total','','','','',n2(sum(D.roof,'a'))]))}
+  const op=(L,t)=>{A.push([t,m2(sum(L,'a'))]);R.push(`<h2>${t}</h2>`+tb([['Floor'],['Room'],['Wall'],['Facing'],['Type'],['Width m',1],['Height m',1],['Area m²',1]],L.map(x=>[x.fl,x.room,x.wall,x.dir,x.what,n2(x.w),n2(x.h),n2(x.a)]),['Total','','','','','','',n2(sum(L,'a'))]))};
+  if(D.win.length)op(D.win,'Windows');if(D.door.length)op(D.door,'Doors');
+  const ct=(L,t)=>{A.push([t,String(sum(L,'n'))]);R.push(`<h2>${t}</h2>`+tb([['Floor'],['Room'],['Number',1]],L.map(x=>[x.fl,x.room,x.n]),['Total','',sum(L,'n')]))};
+  if(D.ext.length)ct(D.ext,'Extractors');if(D.vent.length)ct(D.vent,'Room vents');
+  if(D.pv.length||D.bat.length){const E1=D.pv.filter(x=>!x.th),T=D.pv.filter(x=>x.th);if(E1.length)A.push(['Solar PV',`${sum(E1,'n')} panels, ${n2(sum(E1,'kwp'))} kWp`]);if(T.length)A.push(['Solar thermal',`${sum(T,'n')} panels, ${m2(sum(T,'a'))}`]);if(D.bat.length)A.push(['Battery storage',D.bat.map(x=>x.kwh?x.kwh+' kWh':'Size not entered').join(', ')]);
+   R.push('<h2>Solar</h2>'+(D.pv.length?tb([['Roof'],['Array'],['Type'],['Facing'],['Panels',1],['Panel Wp',1],['kWp',1],['Panel area m²',1]],D.pv.map(x=>[x.nm,x.arr,x.th?'Solar thermal':'Solar PV',x.face,x.n,x.th?'':x.wp||'Not entered',x.th?'':n2(x.kwp),n2(x.a)]),['Total','','','',sum(D.pv,'n'),'',E1.length?n2(sum(E1,'kwp')):'',n2(sum(D.pv,'a'))]):'')+(D.bat.length?tb([['Battery'],['Capacity',1]],D.bat.map(x=>[x.nm,x.kwh?x.kwh+' kWh':'Not entered'])):''))}
+  const h=`<div class="cov"><img class="logo" src="${typeof GALOGO!=='undefined'?GALOGO:''}" alt="Green Assessment"><p class="cct"><a href="mailto:Colin@GreenAssessment.ie">Colin@GreenAssessment.ie</a> · <a href="https://www.GreenAssessment.ie">www.GreenAssessment.ie</a></p></div><h1>KSN quantities</h1><p class="sub">${nm}${S.addr?' · '+E(S.addr):''}${p.eir?' · '+E(p.eir):''}<br>Measured by: ${E(p.assessor||'')} · ${E(p.date||new Date().toLocaleDateString('en-IE'))}</p>`
+   +(A.length?`<table class="sum"><thead><tr><th>Item</th><th class="r">Quantity</th></tr></thead><tbody>${A.map(([a,b])=>`<tr><td>${a}</td><td class="r">${b}</td></tr>`).join('')}</tbody></table>`:'<p>Nothing is ticked as KSN yet. Tick the KSN box on the wall insulation, roofs, windows, doors, extractors, vents or solar panels that KSN did, then open this again.</p>')
+   +(D.left.length?`<p class="note"><b>Not counted:</b> ${E(D.left.join('; '))}. The floor's KSN tick covers external walls only. To count one of these, tick KSN on that wall itself.</p>`:'')+R.join('');
+  const pj=P?pagedSrc():'';
+  return`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${nm} - KSN quantities</title><style>${pg}${css}</style>${pj?`<script>window.PagedConfig={auto:true,after:()=>{try{const pg=document.querySelector('.pagedjs_page'),fit=()=>{const z=Math.min(1,(innerWidth-28)/(pg?pg.offsetWidth:800));let st=document.getElementById('pvz');if(!st){st=document.createElement('style');st.id='pvz';document.head.appendChild(st)}st.textContent='@media screen{html,body{background:#e5e7eb}.pagedjs_pages{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px 0;zoom:'+z+'}.pagedjs_page{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}}'};fit();addEventListener('resize',fit)}catch(e){}try{parent.postMessage({pv:'done',pages:document.querySelectorAll('.pagedjs_page').length},'*')}catch(e){}}};<\/script><script src="${pj}" onerror="parent.postMessage({pv:'fail'},'*')"><\/script>`:''}</head><body>${h}</body></html>`}
+ window.ksnReport=ksnReport;
+
+ // ---- Opens in the app's report preview, like the heat loss and grants PDFs
+ let KM=false,PJ=null;const _rep=report,_pb=pvBody;
+ const pagedSrc=()=>{if(PJ!=null)return PJ;try{const h=_rep({paged:true,sec:Object.fromEntries(RSEC.map(([k])=>[k,false]))});PJ=(/<script src="([^"]*paged\.polyfill[^"]*)"/.exec(h)||[])[1]||''}catch(e){PJ=''}return PJ};
+ report=function(o){return KM?ksnReport(o||{}):_rep.apply(this,arguments)};
+ pvBody=function(){if(!KM)return _pb.apply(this,arguments);$('#pvO').innerHTML='<p class="mut" style="font-size:12px">Quantities of everything ticked KSN: totals first, then how each one was measured.</p>'};
+ $('#pvD').addEventListener('close',()=>{if(KM){KM=false;const h=$('#pvD h2');if(h)h.textContent='Report preview'}});
+ const open=()=>{PV.orient='portrait';KM=true;const h=$('#pvD h2');if(h)h.textContent='KSN quantities';openPreview()};
+ const mk=(id,cls,t,ttl,after)=>{const b=document.createElement('button');b.id=id;b.className=cls;b.textContent=t;b.title=ttl;b.setAttribute('aria-label',ttl);b.onclick=open;const a=document.getElementById(after);if(a)a.after(b);return b};
+ mk('dKsn','ic','KSN','KSN quantities PDF','dRep').style.fontSize='11px';mk('bKsn','','KSN quantities','KSN quantities PDF','bPrint');
+})();
+</script>
