@@ -13,7 +13,8 @@ const okHash = (s) => /^[a-f0-9]{64}$/.test(s || "");
 
 export default async (req) => {
   if (req.method === "OPTIONS") return new Response("", { headers: CORS });
-  const key = (globalThis.Netlify && Netlify.env.get("SYNC_KEY")) || process.env.SYNC_KEY;
+  // a space or line break pasted in with the key is ignored (the app trims what is typed too)
+  const key = ((globalThis.Netlify && Netlify.env.get("SYNC_KEY")) || process.env.SYNC_KEY || "").trim();
   if (!key) return json({ error: "SYNC_KEY is not set on the Netlify site" }, 500);
   if (req.headers.get("x-sync-key") !== key) return json({ error: "Wrong sync key" }, 401);
   const u = new URL(req.url), op = u.searchParams.get("op"), id = u.searchParams.get("id"), h = u.searchParams.get("h");
