@@ -2150,7 +2150,9 @@ async function mpList(more){const q=++MPQ;MPP=more?MPP+1:1;$('#mpM').textContent
  try{const j=await mpApi('op=list&page='+MPP+'&name='+encodeURIComponent($('#mpQ').value.trim()));if(q!==MPQ)return;MPL=MPL.concat(j.plans||[]);mpUI(j.next);$('#mpM').textContent=MPL.length?'Tap a project to bring it in as a new assessment.':'No projects found.'}catch(e){if(q===MPQ){if(more)MPP--;$('#mpM').textContent=e.message}}}
 async function mpGet(p){const q=++MPQ;$('#mpM').textContent='Bringing in '+(p.name||'the project')+'…';$('#mpL').style.pointerEvents='none';
  try{const j=await mpApi('op=get&id='+encodeURIComponent(p.id));if(q!==MPQ)return;const d=fromMP(j.xml,{name:p.name||j.name});if(!d.addr)d.addr=mpAd(p.address);$('#mpD').close();newA(d);toast(`Imported ${d.rooms.length} room${d.rooms.length===1?'':'s'} on ${d.floors.length} floor${d.floors.length===1?'':'s'} from magicplan. See Imported file notes on the dashboard for what to check.`)}catch(e){console.error(e);if(q===MPQ)$('#mpM').textContent=e.message||String(e)}finally{$('#mpL').style.pointerEvents=''}}
-$('#hMp').onclick=()=>{if(!syOn()){syOpen();$('#syM').textContent='Enter your sync key first. The magicplan import uses the same key.';return}$('#mpQ').value='';$('#mpD').showModal();mpList()};
+// Colin: computer only, not the tablet. A tablet asking for desktop sites hides "Android" from the browser name, so its processor and touch screen are checked too.
+const mpTab=n=>{const u=n.userAgentData||{};return /Android|iPhone|iPad/i.test(n.userAgent||'')||u.platform==='Android'||(n.maxTouchPoints>0&&/^Linux (arm|aarch)|^Mac/i.test(n.platform||''))};
+if(mpTab(navigator))$('#hMp').remove();else $('#hMp').onclick=()=>{if(!syOn()){syOpen();$('#syM').textContent='Enter your sync key first. The magicplan import uses the same key.';return}$('#mpQ').value='';$('#mpD').showModal();mpList()};
 $('#mpX').onclick=()=>$('#mpD').close();$('#mpD').addEventListener('close',()=>{MPQ++});
 $('#mpF').onsubmit=e=>{e.preventDefault();mpList()};
 $('#mpL').addEventListener('click',e=>{const b=e.target.closest('[data-mp]');if(!b)return;if(b.dataset.mp==='more')mpList(true);else mpGet(MPL[+b.dataset.mp])});
@@ -2956,7 +2958,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
 })();
 </script>
 <script>
-// installable app: offline cache + persistent storage (build 20261223-171545)
+// installable app: offline cache + persistent storage (build 20261223-180421)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of BER Work Book is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>

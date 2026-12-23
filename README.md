@@ -16,7 +16,7 @@ Each deploy uses 15 Netlify credits. Syncing uses web requests and bandwidth (ab
 The sync key (SYNC_KEY) is read when the site is deployed, so redeploy after changing it.
 
 ## magicplan import
-The home screen's "Import from magicplan" lists your magicplan projects and draws the chosen one as a new assessment.
+On a computer (not a tablet or phone), the home screen's "Import from magicplan" lists your magicplan projects and draws the chosen one as a new assessment.
 In Netlify add the environment variables `MAGICPLAN_KEY` (API key) and `MAGICPLAN_CUSTOMER` (Customer ID), then redeploy.
 Both come from magicplan Cloud > API & Integrations. They stay on the server, and the function only reads from magicplan.
 The import uses the same sync key as Sync, so enter that on the device first.
