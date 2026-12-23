@@ -2063,7 +2063,8 @@ $('#syS').onclick=async()=>{const c={...(syCfg()||{}),url:$('#syU').value.trim()
 $('#syX').onclick=$('#syC').onclick=()=>$('#syD').close();$('#hSync').onclick=()=>syOn()?syncAll(false):syOpen();$('#hSyS').onclick=syOpen;
 // ---- magicplan import (mp133) ----
 // magicplan's Plan Exchange XML: metres; room corners sit on the wall centre lines, relative to the room centre.
-// Rooms are moved in to their inside faces, so sizes match a tape measure and the internal wall allowance is added as usual.
+// Rooms are moved in to their inside faces, so sizes match a tape measure, then slid together so they touch.
+// The internal wall allowance then adds the inside walls as usual.
 const MPT=[[/kitchen.*din|din.*kitchen/i,'Kitchen / dining'],[/kitchen/i,'Kitchen'],[/dining/i,'Dining room'],[/living|lounge|sitting|family room/i,'Living room'],[/en.?suite|primary bathroom/i,'En-suite'],[/half bath|toilet|\bwc\b|\bw\.c|cloak|restroom/i,'WC'],[/bath|shower/i,'Bathroom'],[/bedroom|\bbed\b/i,'Bedroom'],[/landing/i,'Landing'],[/hall|stair|vestibule|porch|lobby/i,'Hall'],[/laundry|utility/i,'Utility'],[/study|office|\bden\b/i,'Study'],[/conservatory|sun ?room/i,'Conservatory'],[/attic|loft/i,'Attic room'],[/garage/i,'Garage']];
 function fromMP(xml,meta){const doc=new DOMParser().parseFromString(xml,'application/xml'),plan=doc.documentElement;if(doc.querySelector('parsererror')||!plan||plan.nodeName!=='plan')throw new Error('magicplan sent a drawing this app cannot read.');
  const N=(e,a,f=0)=>{const v=e?parseFloat(e.getAttribute(a)):NaN;return isFinite(v)?v:f},A=(e,a)=>(e&&e.getAttribute(a)||'').trim(),K=(e,t)=>[...e.children].filter(c=>c.nodeName===t),r3=v=>Math.round(v*1000)/1000,
@@ -2108,6 +2109,27 @@ function fromMP(xml,meta){const doc=new DOMParser().parseFromString(xml,'applica
    const ar=N(g.e,'area',0);if(ar>0){e0+=Math.abs(Math.abs(area2(g.c))/2-ar);e1+=Math.abs(Math.abs(area2(g.pts))/2-ar)}})});
  // the areas magicplan gives for each room show whether its corners were already on the inside faces
  if(e0<e1-.05)FL.forEach(f=>f.R.forEach(g=>g.pts=g.c));
+ // close the wall gaps, so the rooms touch like rooms drawn in the app. Each room slides as a whole; a wall only moves on its own where the sizes can't all fit.
+ const moved=[];FL.forEach(f=>{f.R.forEach(g=>{g.pre=g.pts;g.t=[0,0]});if(f.R.length<2)return;
+  const W=[],sets=[];f.R.forEach((g,ri)=>{const n=g.pts.length;g.w0=W.length;g.E.forEach((E,i)=>{const h=(i+n-1)%n;W.push({ri,i,n:[-E.u[1],E.u[0]],E,flat:Math.abs(g.E[h].u[0]*E.u[1]-g.E[h].u[1]*E.u[0])<.02,h});const w=W[W.length-1];w.c=w.n[0]*g.pts[i][0]+w.n[1]*g.pts[i][1];w.set=[w]})});
+  const join=(a,b,free)=>{if(a.set===b.set)return;if(!free&&a.set.some(x=>b.set.some(y=>x.ri===y.ri)))return;const m=a.set.concat(b.set);m.forEach(w=>w.set=m)};
+  W.forEach(w=>{if(w.flat)join(W[f.R[w.ri].w0+w.h],w,1)});
+  const dot=(a,b)=>a.n[0]*b.n[0]+a.n[1]*b.n[1],pairs=[],line=[];
+  W.forEach((a,x)=>W.forEach((b,y)=>{if(y<=x||a.ri===b.ri||Math.abs(a.n[0]*b.n[1]-a.n[1]*b.n[0])>.03)return;const iv=along(a.E,b.E.p,b.E.q,.06);if(iv)pairs.push([iv[1]-iv[0],a,b]);else if(dot(a,b)>0&&Math.abs((b.E.p[0]-a.E.p[0])*a.n[0]+(b.E.p[1]-a.E.p[1])*a.n[1])<.06)line.push([a,b])}));
+  pairs.sort((p,q)=>q[0]-p[0]).forEach(([,a,b])=>join(a,b));
+  // least squares: 2 unknowns a room (its slide) + 1 a wall line
+  const L=[...new Set(W.map(w=>w.set))],nR=f.R.length*2,n=nR+L.length,M=Array.from({length:n},()=>new Float64Array(n+1)),add=(t,rhs,k)=>t.forEach(([i,v])=>{t.forEach(([j,z])=>M[i][j]+=k*v*z);M[i][n]+=k*v*rhs}),
+   sg=w=>dot(w,w.set[0])<0?-1:1,ix=w=>nR+L.indexOf(w.set);
+  W.forEach(w=>add([[ix(w),sg(w)],[w.ri*2,-w.n[0]],[w.ri*2+1,-w.n[1]]],w.c,1));
+  // outside walls that were in line stay in line where they can, the top and left ones first
+  line.forEach(([a,b])=>{const P=f.R[a.ri],o=area2(P.c)<0?-1:1,ox=-a.n[0]*o,oy=-a.n[1]*o;add([[ix(a),sg(a)],[ix(b),-sg(b)]],0,ox<-.5||oy<-.5?1e-3:1e-5)});
+  for(let i=0;i<nR;i++)add([[i,1]],0,1e-8);
+  for(let i=0;i<n;i++){let p=i;for(let r=i+1;r<n;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;[M[i],M[p]]=[M[p],M[i]];if(Math.abs(M[i][i])<1e-14)return;for(let r=i+1;r<n;r++){const k=M[r][i]/M[i][i];if(k)for(let j=i;j<=n;j++)M[r][j]-=k*M[i][j]}}
+  const X=Array(n).fill(0);for(let i=n-1;i>=0;i--){let v=M[i][n];for(let j=i+1;j<n;j++)v-=M[i][j]*X[j];X[i]=v/M[i][i]}
+  const res=f.R.map((g,ri)=>{const t=[X[ri*2],X[ri*2+1]],w=g.pts.map((_,i)=>W[g.w0+i]),c=w.map(q=>sg(q)*X[ix(q)]),pts=g.pts.map((p,i)=>{const h=w[i].h,a=w[h].n,b=w[i].n,d=a[0]*b[1]-a[1]*b[0];if(Math.abs(d)<.02){const q=[p[0]+t[0],p[1]+t[1]],k=c[i]-(b[0]*q[0]+b[1]*q[1]);return[q[0]+b[0]*k,q[1]+b[1]*k]}return[(c[h]*b[1]-c[i]*a[1])/d,(a[0]*c[i]-b[0]*c[h])/d]});return{t,pts}});
+  if(!X.every(isFinite)||res.some(({pts},ri)=>pts.some((p,i)=>{const q=pts[(i+1)%pts.length],u=f.R[ri].E[i].u;return(q[0]-p[0])*u[0]+(q[1]-p[1])*u[1]<.02}))){note('The rooms on '+LVN[f.lv]+' could not be closed up, so they have gaps the thickness of the walls.');return}
+  const mn=(k,i)=>Math.min(...f.R.flatMap((g,ri)=>(k?res[ri].pts:g.pre).map(p=>p[i]))),dx=mn(0,0)-mn(1,0),dy=mn(0,1)-mn(1,1);
+  f.R.forEach((g,ri)=>{g.t=[res[ri].t[0]+dx,res[ri].t[1]+dy];g.pts=res[ri].pts.map(p=>[p[0]+dx,p[1]+dy]);g.chg=Math.max(...g.pts.map((_,i)=>Math.abs(edge(g.pts,i).l-edge(g.pre,i).l)))})});
  const mode=L=>{const c={};L.forEach(v=>c[v]=(c[v]||0)+1);return +Object.keys(c).sort((a,b)=>c[b]-c[a]||a-b)[0]},r2=v=>Math.round(v*100)/100;let noH=false,off=[],nIn=0,guess=0;
  FL.forEach((f,fi)=>{const fl={name:LVN[f.lv],lv:f.lv,h:2.4,wti:Math.round(wi*1000)};if(f.lv===-1)fl.bs=1;out.floors.push(fl);const RH=[],doors=[];
   f.R.forEach(g=>{const n=g.pts.length,pts=g.pts.map(p=>[r3(p[0]),r3(p[1])]);
@@ -2120,19 +2142,21 @@ function fromMP(xml,meta){const doc=new DOMParser().parseFromString(xml,'applica
    if(type==='Garage'||/outbuilding|furnace room|cellar|unfinished basement|workshop/i.test(g.type)){r.uh=1;note(r.name+' came in as an unheated space. Untick it in the room panel if it is heated.')}
    if(h&&hs.some(x=>x>1&&Math.abs(x-h)>.02)){r.wh=hs.map(x=>x>1&&Math.abs(x-h)>.02?x:0);note(r.name+' has walls of different heights. If the ceiling slopes, add a Vaulted ceiling roof over it.')}
    const nt=val(g.e,'notes');if(nt)note(r.name+', note from magicplan: '+nt);
+   if(g.chg>.02)moved.push(r.name+' ('+Math.round(g.chg*100)+' cm)');
    const ar=N(g.e,'area',0),a=Math.abs(area2(pts))/2;if(ar>0&&Math.abs(a-ar)>Math.max(.15,ar*.03))off.push(`${r.name} (${f2(a)} m² here, ${f2(ar)} m² in magicplan)`);
    ['door','window'].forEach(t=>K(g.e,t).forEach(o=>{const wi0=g.map[Math.round(N(o,'point',-1))];if(wi0==null){note('A door or window on '+r.name+' could not be placed. Compare it with magicplan.');return}
     const id=A(o,'symbolInstance'),si=f.sym[id],xo=f.xo[id],sy=A(si,'symbol').toLowerCase(),E=g.E[wi0],at=Math.max(0,Math.min(1,N(o,'snappedPosition',.5)))*E.l,c=[E.p[0]+E.u[0]*at,E.p[1]+E.u[1]*at],inn=g.sh[wi0].some(v=>at>=v[0]&&at<=v[1]);
     if(inn){if(t==='window'){nIn++;return}if(doors.some(d=>Math.hypot(d[0]-c[0],d[1]-c[1])<.3))return;doors.push(c)}
     if(/opening|passage|archway/.test(sy)){if(!inn)note('An open gap in an outside wall of '+r.name+' was left out.');return}
     const I=edge(pts,wi0),w=Math.min(N(o,'snappedWidth')||parseFloat(val(si,'wallItemWidth'))||N(xo,'width')||(t==='door'?.9:1.2),I.l);let ht=parseFloat(val(si,'wallItemHeight'))||N(xo,'height');if(!(ht>.1)){ht=t==='door'?2.1:1.2;guess++}
-    const pos=(c[0]-I.p[0])*I.u[0]+(c[1]-I.p[1])*I.u[1],op={wall:wi0,type:t,w:r3(w),h:r3(ht),pos:r3(Math.max(w/2,Math.min(I.l-w/2,pos)))};
+    const pos=(c[0]+g.t[0]-I.p[0])*I.u[0]+(c[1]+g.t[1]-I.p[1])*I.u[1],op={wall:wi0,type:t,w:r3(w),h:r3(ht),pos:r3(Math.max(w/2,Math.min(I.l-w/2,pos)))};
     if(t==='door'){op.dk=!inn&&/french/.test(sy)?'french':!inn&&/slid|patio/.test(sy)?'slide':'ext';op.dfr='Wood/PVC';op.gt='Double'}else{op.g='Double';op.fr='PVC'}
     const on=[val(si,'label'),val(si,'notes')].filter(Boolean).join('. ');if(on)op.nt=on;r.ops.push(op)}));
    out.rooms.push(r)});
   if(RH.length)fl.h=mode(RH);out.rooms.forEach(r=>{delete r._b;if(r.fl===fi&&!r.h)r.h=fl.h})});
  // a wall facing two rooms has a wall-thickness gap between them: it is still an inside wall, so it is not exposed
  {const prev=S;S=out;try{const C=calc();out.rooms.forEach((r,i)=>{const gap=r.pts.map((_,k)=>r._in[k]&&!C[i].walls[k].shared&&!C[i].walls[k].semi);r.ex=gap.map(v=>!v);if(gap.some(Boolean))r.wd=gap.map(v=>v?{iw:1}:null);delete r._in})}finally{S=prev}}
+ if(moved.length)note('To make the rooms meet, some walls had to be made longer or shorter than in magicplan, by at most: '+moved.join(', ')+'.');
  if(off.length)note('These rooms came out a different size from magicplan, so check them: '+off.join(', ')+'.');
  if(noH)note('Some ceiling heights were missing in magicplan. Those rooms use the floor height.');
  if(guess)note(guess+' door or window height'+(guess>1?'s were':' was')+' missing, so 2.1 m (doors) or 1.2 m (windows) was used.');
@@ -2958,7 +2982,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
 })();
 </script>
 <script>
-// installable app: offline cache + persistent storage (build 20261223-180421)
+// installable app: offline cache + persistent storage (build 20261223-223128)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of BER Work Book is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
