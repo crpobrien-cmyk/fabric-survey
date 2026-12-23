@@ -20,3 +20,4 @@ On a computer (not a tablet or phone), the home screen's "Import from magicplan"
 In Netlify add the environment variables `MAGICPLAN_KEY` (API key) and `MAGICPLAN_CUSTOMER` (Customer ID), then redeploy.
 Both come from magicplan Cloud > API & Integrations. They stay on the server, and the function only reads from magicplan.
 The import uses the same sync key as Sync, so enter that on the device first.
+The keys are read when the site is deployed, so redeploy after adding or changing them. A pull request's test copy uses each key's "previews" value where one is set, and that can differ from the live one.
