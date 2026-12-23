@@ -2831,7 +2831,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
  const UP={roof:.15,addCav:2.5,addIWI:2.5,addEWI:3.0,win:1.4,door:1.4,good:{roof:.31,cav:.46,oth:.39}};
  const PG=[['win','Windows'],['door','External doors'],['hp','Heat pump'],['attic','Attic insulation'],['cwi','Cavity wall insulation'],['iwi','Internal wall insulation'],['ewi','External wall insulation'],['ctrl','Heating controls'],['pv','Solar PV'],['bat','Battery'],['solar','Solar water heating']];
  const addR=(u,r)=>u==null?null:1/(1/u+r);
- function upgradePlan(sel){const R=ratings(),y=yearBuilt(),ht=htype(),amt=a=>ht<0?'up to '+eur(Math.max(...a)):eur(a[ht]),H=R.H,TFA=H&&H.TFA;
+ function upgradePlan(sel){const good=b=>b!=null&&b>=3;const R=ratings(),y=yearBuilt(),ht=htype(),amt=a=>ht<0?'up to '+eur(Math.max(...a)):eur(a[ht]),H=R.H,TFA=H&&H.TFA;
   const hliOK=R.hli.u!=null&&!R.hli.miss.length,hli0=R.hli.u;
   const rfParts=R.roof.parts||[],attic=rfParts.some(p=>/insulated at ceiling/i.test(p.n)),otherRoof=rfParts.some(p=>!/insulated at ceiling/i.test(p.n));
   // the building blocks, each with its effect on area × U (W/K)
@@ -2848,6 +2848,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
    why:`Walls are ${BANDS[R.oth.b]} (U ${R.oth.u.toFixed(2)}); Good needs ${UP.good.oth.toFixed(2)}. About 100 mm external insulation gives U ${nu.toFixed(2)}; about 60 mm PIR insulated plasterboard gives U ${ni.toFixed(2)}.`+(y&&y<1919?' Pre-1919 homes go through the Traditional Homes Pilot (One Stop Shop).':'')}}
   if(R.win.u!=null&&R.win.u>UP.win)S2.win={k:'win',t:'Replace the windows (U 1.4 or better)',from:R.win.u,to:UP.win,el:'win',d:R.win.a*(R.win.u-UP.win),g:'Windows grant '+amt(GR.win),why:`Windows average U ${R.win.u.toFixed(2)}.`};
   if(R.door.u!=null&&R.door.u>UP.door)S2.door={k:'door',t:'Replace the external doors with insulated doors',from:R.door.u,to:UP.door,el:'door',d:R.door.a*(R.door.u-UP.door),g:`Doors grant ${eur(GR.door)} each, up to ${GR.doorMax}`,why:`Doors average U ${R.door.u.toFixed(2)}.`};
+  {const W=whatIf(sel).ch,Rn={win:'Replace the windows',door:'Replace the external doors'};['win','door'].forEach(k=>{if(!sel.includes(k)||R[k].u==null)return;const c=W[k];if(!c||!(c.d>0)){delete S2[k];return}const to=R[k].u-c.au/R[k].a;S2[k]={...(S2[k]||{k,el:k,g:k==='win'?'Windows grant '+amt(GR.win):`Doors grant ${eur(GR.door)} each, up to ${GR.doorMax}`,why:`${k==='win'?'Windows':'Doors'} average U ${R[k].u.toFixed(2)}.`}),t:Rn[k],from:R[k].u,to,d:c.d}})}
   const hliAfter=steps=>hli0==null||!TFA?null:hli0-steps.reduce((t,s)=>t+(s.d||0),0)/TFA;
   const fabricNeeds=()=>{const st=[];if(R.roof.u==null)st.push({k:'roofq',t:'Enter the roof in the survey',why:'The roof rating is unknown, so the insulation condition can\u2019t be checked.'});else if(S2.roof)st.push(S2.roof);
    if(S2.cav)st.push(S2.cav);if(S2.cav2)st.push(S2.cav2);if(S2.oth)st.push(S2.oth);if(R.cav.a+R.oth.a<=0)st.push({k:'wallq',t:'Enter the walls in the survey',why:'No wall U-values yet.'});return st};
@@ -2879,17 +2880,73 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
   return{R,out,comb,hli0,hli1:hliAfter(comb.filter(s=>s.d))}}
  window.upgradePlan=upgradePlan;
  const gpSel=()=>Array.isArray(S.gp)?S.gp:[];
- function planHtml(P,print){const icon={ok:'\u2713',no:'\u2715',check:'?',steps:'\u2192'},col={ok:'#166534',no:'#991b1b',check:'#854d0e',steps:'#b45309'};
+ function planHtml(P,print){const sel0=gpSel().some(k=>k==='win'||k==='door');const icon={ok:'\u2713',no:'\u2715',check:'?',steps:'\u2192'},col={ok:'#166534',no:'#991b1b',check:'#854d0e',steps:'#b45309'};
   const stepRow=(s,i)=>`<tr><td class="${print?'':'l'}">${i+1}</td><td class="${print?'':'l'}"><b>${E(s.t)}</b>${s.from!=null?`<br><span class="${print?'na':'pt2'}">U ${s.from.toFixed(2)} \u2192 about ${s.to.toFixed(2)} (${BANDS[bandOf(s.el,s.to)]})</span>`:''}</td><td class="${print?'ab':'why'}">${E(s.why||'')}${s.hli!=null?` HLI after this step about ${s.hli.toFixed(2)}.`:''}</td><td class="${print?'':'l'}">${E(s.g||'')}</td></tr>`;
   const head=`<table><thead><tr><th class="l" style="width:4%">#</th><th class="l" style="width:30%">Step</th><th class="l">Why</th><th class="l" style="width:22%">Grant for this step</th></tr></thead><tbody>`;
   let h=P.out.map(o=>{let x=`<div class="gpc"><h3><span style="color:${col[o.st]}">${icon[o.st]}</span> ${E(o.nm)}</h3><p class="${print?'ab':'why'}" style="max-width:none;margin:2px 0 4px">${E(o.msg)}</p>`;
    if(o.steps.length||o.final){const all=[...o.steps,...(o.final?[o.final]:[])];x+=head+all.map(stepRow).join('')+'</tbody></table>'}return x+'</div>'}).join('');
   if(P.comb.length&&P.out.length>1)h+=`<h3>Combined road map</h3>${head}${P.comb.map(s=>({...s,hli:null})).map(stepRow).join('')}</tbody></table>${P.hli1!=null?`<p class="${print?'note':'pt2'}">HLI now about ${P.hli0.toFixed(2)}; after these fabric steps about ${P.hli1.toFixed(2)}.</p>`:''}`;
-  h+=`<p class="${print?'note':'pt2'}">Planning estimates only. Upgraded U-values assume about 300 mm attic insulation (U ${UP.roof}), cavity fill R ${UP.addCav}, external insulation R ${UP.addEWI} (about 100 mm), internal insulated plasterboard R ${UP.addIWI} (about 60 mm PIR), windows and doors U 1.4. The HLI after each step only changes the fabric heat loss. A post-works BER confirms the result.</p>`;return h}
+  h+=`<p class="${print?'note':'pt2'}">Planning estimates only. Upgraded U-values assume about 300 mm attic insulation (U ${UP.roof}), cavity fill R ${UP.addCav}, external insulation R ${UP.addEWI} (about 100 mm), internal insulated plasterboard R ${UP.addIWI} (about 60 mm PIR), windows and doors U 1.4${sel0?' unless you entered another value':''}. The HLI after each step only changes the fabric heat loss. A post-works BER confirms the result.</p>`;return h}
  function pathTabHtml(){const sel=gpSel(),P=upgradePlan(sel);
   return`<p class="eyebrow">Upgrade path</p><h2>What the client wants</h2><p class="mut" style="margin:0 0 8px">Tick the grants the client is interested in. The road map shows what has to be done first to qualify, or says why nothing is needed.</p>
   <div class="gpk">${PG.map(([k,n])=>`<label><input type="checkbox" data-gp="${k}"${sel.includes(k)?' checked':''}> ${n}</label>`).join('')}</div>
-  ${sel.length?'<h2>Road map</h2>'+planHtml(P,false):'<p class="mut">Nothing ticked yet.</p>'}`}
+  ${wiAny(sel)?`<h2>Ratings after the upgrades</h2><p class="mut" style="margin:0 0 8px">Type the U-value the upgrade would reach, for all or for the ones you choose. The table updates as you type. This is only a preview: the survey and the plan keep their own U-values. An empty box uses a typical value.</p><div class="wix"><div>${wiForm(sel)}</div><div id="wiR">${wiTable(sel,false,P.R)}</div></div>`:''}
+  ${sel.length?'<h2>Road map</h2><div id="wiM">'+planHtml(P,false)+'</div>':'<p class="mut">Nothing ticked yet.</p>'}`}
+
+ // ---- What if: try finished U-values for the ticked grants. Kept in S.gw; the plan's own U-values are never changed.
+ // S.gw = {grant:{u:'U for all', it:{element key:{on:true/false, u:'own U'}}}}
+ const WG={win:{el:'win',r:'New windows',n:'windows'},door:{el:'door',r:'New doors',n:'doors'},attic:{el:'roof',r:'Attic insulation',n:'roofs'},cwi:{el:'wall',r:'Cavity wall insulation',n:'walls',add:'addCav'},iwi:{el:'wall',r:'Internal wall insulation',n:'walls',add:'addIWI'},ewi:{el:'wall',r:'External wall insulation',n:'walls',add:'addEWI'}};
+ const WGO=['attic','cwi','iwi','ewi','win','door'],uval=v=>{const n=parseFloat(String(v??'').replace(',','.'));return n>0&&n<=7?n:null};
+ function wiItems(){const T=tables(),D=deapData(),out={win:[],door:[],roof:[],wall:[]},seen=new Map(),
+   put=(el,k,o)=>{const n=(seen.get(el+k)||0)+1;seen.set(el+k,n);if(o.a>.005)out[el].push({...o,k:k+(n>1?'#'+n:''),u:num(o.u)})};
+  T.Openings.slice(1).forEach(r=>{const isD=r[4]==='door'&&+((/(\d+)% glass/.exec(r[5])||[])[1]||0)<=60,
+    w=/^W\d+$/.test(r[2])?'wall '+r[2].slice(1):r[2];
+   put(isD?'door':'win',[r[0],r[1],r[2],r[4],r[8],r[10]].join('|'),{n:[r[1],w,r[4]==='window'?r[3]:r[4]].filter(Boolean).join(', '),fl:r[0],a:+r[8]||0,u:r[10],cur:!isD||/^Full glass door/.test(r[5]||'')})});
+  T.Roofs.slice(1).forEach(r=>put('roof',[r[0],r[1],r[2],r[3],r[4]].join('|'),{n:[r[1],r[3],r[2]].filter(Boolean).join(', '),fl:r[0],a:+r[8]||0,u:r[11],attic:/insulated at ceiling/i.test(r[2])}));
+  D.WL.forEach(w=>{const cav=/cavity/i.test(w.con||'');put('wall',[w.fl,w.room,w.wall,w.con,w.ins].join('|'),{n:[w.room,'wall '+w.wall.slice(1),w.dir].filter(Boolean).join(', ')+' ('+w.con+(w.ins&&w.ins!=='None'?', '+w.ins:'')+')',fl:w.fl,a:(+w.en||0)+(+w.sn||0),u:w.u,cav,open:cav&&!/filled/i.test(w.con||'')&&!/Cavity fill|Partial fill/.test(w.ins||'')})});
+  return out}
+ function whatIf(sel){const I=wiItems(),W=S.gw||{},fin=new Map(),g={};
+  WGO.filter(k=>sel.includes(k)).forEach(k=>{const d=WG[k],w=W[k]||{},all=uval(w.u),L=I[d.el].filter(x=>k!=='cwi'||x.open);
+   g[k]={all,items:L.map(x=>{const st=(w.it||{})[x.k]||{},f=fin.get(x),now=f?f.u:x.u;if(x.u==null)return{x,on:false,na:true};
+    const typ=d.add?addR(now,UP[d.add]):UP[d.el],own=uval(st.u),to=own??all??typ,
+     lim=all??(d.add&&k!=='cwi'?UP.good[x.cav?'cav':'oth']:typ),on=st.on??(own!=null||(now>lim+.0049&&(k!=='attic'||x.attic)));
+    if(on)fin.set(x,{u:f?Math.min(f.u,to):to});return{x,on,to,own}})}});
+  const eff=(x,u)=>x.cur?1/(1/u+.04):u,ch={};
+  fin.forEach((f,x)=>{const e=x.k&&I.wall.includes(x)?(x.cav?'cav':'oth'):I.roof.includes(x)?'roof':I.door.includes(x)?'door':'win',c=ch[e]||(ch[e]={au:0,d:0});c.au+=x.a*(x.u-f.u);c.d+=x.a*(eff(x,x.u)-eff(x,f.u))});
+  return{g,ch,dHL:Object.values(ch).reduce((t,c)=>t+c.d,0)}}
+ // ratings with the what-if values: same bands and areas as the Fabric ratings tab
+ function whatIfRatings(sel,R,W){R=R||ratings();W=W||whatIf(sel);const A={};
+  ['roof','cav','oth','floor','win','door'].forEach(k=>{const o=R[k],c=W.ch[k],u=o.u!=null&&c&&o.a?Math.max(0,o.u-c.au/o.a):o.u;A[k]={u,b:bandOf(k,u)}});
+  const h=R.hli.u!=null&&R.H?R.hli.u-W.dHL/R.H.TFA:null;A.hli={u:h,b:bandOf('hli',h)};return{R,A,W}}
+ window.grWhatIf=()=>whatIfRatings(gpSel());
+ const wiAny=sel=>sel.some(k=>WG[k]);
+ const wiSum=(k,q)=>{const on=q.items.filter(i=>i.on),us=[...new Set(on.map(i=>i.to.toFixed(2)))];return!on.length?'none chosen':`${on.length===q.items.length?(on.length===1?'the only one':'all '+on.length):on.length+' of '+q.items.length} at U ${us.length===1?us[0]:Math.min(...us).toFixed(2)+' to '+Math.max(...us).toFixed(2)}`};
+ function wiTable(sel,print,R){const X=whatIfRatings(sel,R),A=X.A,l=print?'':'l',mut=print?'na':'pt2';R=X.R;
+  const chip=b=>b==null?'\u2013':`<span class="${print?'chip':'bd'}" style="background:${BC[b]}">${BANDS[b]}</span>`,f=v=>v==null?'\u2013':v.toFixed(2);
+  const L=[['hli','Heat Loss Indicator (HLI)'],['roof','Roofs'],['cav','Walls: cavity'],['oth','Walls: other'],['floor','Floors'],['win','Windows'],['door','Doors']].filter(([k])=>k==='cav'?R.cav.a>0:k==='oth'?R.oth.a>0||!(R.cav.a>0):true);
+  const rows=L.map(([k,n])=>{const a=R[k],b=A[k],chg=a.u!=null&&b.u!=null&&Math.abs(a.u-b.u)>.0049;return`<tr class="${chg?'chg':''}"><td class="${l}"><b>${n}</b></td><td class="${l}">${f(a.u)} ${chip(a.b)}</td><td class="${l}">${chg?`<b>${f(b.u)}</b> ${chip(b.b)}`:`<span class="${mut}">No change</span>`}</td></tr>`}).join('');
+  let n='';if(A.hli.u!=null){n=A.hli.u<=2.3?`HLI would be ${f(A.hli.u)}, within the 2.3 limit for a heat pump and for the windows and doors grants.`:`HLI would be ${f(A.hli.u)}, still over the 2.3 limit for a heat pump.`;if(R.hli.miss.length)n+=' The HLI is incomplete: '+R.hli.miss.join(', ')+'.'}
+  const wq=X.W.g.win;if(wq&&wq.items.some(i=>i.on&&i.to>1.4))n+=' The windows grant needs U 1.4 or better.';
+  const dq=X.W.g.door;if(dq&&dq.items.filter(i=>i.on).length>GR.doorMax)n+=` The doors grant covers up to ${GR.doorMax} doors.`;
+  const no=PG.filter(([k])=>sel.includes(k)&&!WG[k]).map(p=>p[1]);if(no.length)n+=` ${no.join(', ')}: no effect on U-values or the HLI.`;
+  return`<table class="wit"><thead><tr><th class="${l}">Element</th><th class="${l}">Now</th><th class="${l}">After</th></tr></thead><tbody>${rows}</tbody></table><p class="${print?'note':'pt2'}">${E(n)}</p>`}
+ const wiOpen=new Set();
+ function wiForm(sel){const W=whatIf(sel),T0=S.floors.length>1;
+  return WGO.filter(k=>W.g[k]).map(k=>{const q=W.g[k],d=WG[k],typ=d.add?'typical':UP[d.el].toFixed(2);
+   if(!q.items.length)return`<div class="wig"><b>${d.r}</b><div class="pt2">${k==='cwi'?'No unfilled cavity walls in the survey.':'No '+d.n+' in the survey.'}</div></div>`;
+   return`<div class="wig" data-wg="${k}"><div class="wih"><b>${d.r}</b><span class="wiu"><span>U-value for all</span><input type="text" inputmode="decimal" data-wu="${k}" aria-label="${d.r}: U-value for all" placeholder="${typ}" value="${E((S.gw&&S.gw[k]||{}).u||'')}"></span></div>
+   <details data-wd="${k}"${wiOpen.has(k)?' open':''}><summary>Choose which ${d.n} (<span data-ws="${k}">${E(wiSum(k,q))}</span>)</summary><div class="wib"><button type="button" data-wa="${k}">All</button><button type="button" data-wn="${k}">None</button></div>
+   <table>${q.items.map((i,j)=>`<tr><td class="l"><span class="wic"><input type="checkbox" id="wi_${k}_${j}" data-wc="${k}" data-j="${j}"${i.on?' checked':''}${i.na?' disabled':''}><label for="wi_${k}_${j}">${E((T0&&i.x.fl?i.x.fl+': ':'')+i.x.n)}</label></span></td><td>${i.x.a.toFixed(2)} m\u00b2</td><td>${i.na?'No U-value':'U '+i.x.u.toFixed(2)}</td><td>${i.na?'':`<input type="text" inputmode="decimal" data-wi="${k}" data-j="${j}" aria-label="New U-value, ${E(i.x.n)}" placeholder="${i.to.toFixed(2)}" value="${i.own!=null?i.own:''}">`}</td></tr>`).join('')}</table></details></div>`}).join('')}
+ // after a change: refresh results and the form's ticks in place, so the box being typed in keeps its focus
+ function wiSync(){const sel=gpSel(),W=whatIf(sel),B=$('#grB');Object.keys(W.g).forEach(k=>{const q=W.g[k],s=B.querySelector(`[data-ws="${k}"]`);if(s)s.textContent=wiSum(k,q);
+   q.items.forEach((i,j)=>{if(i.na)return;const c=B.querySelector(`[data-wc="${k}"][data-j="${j}"]`),u=B.querySelector(`[data-wi="${k}"][data-j="${j}"]`);if(c)c.checked=i.on;if(u){u.placeholder=i.to.toFixed(2);if(u!==document.activeElement)u.value=i.own!=null?i.own:''}})});
+  const r=$('#wiR'),m=$('#wiM');if(r)r.innerHTML=wiTable(sel,false);if(m)m.innerHTML=planHtml(upgradePlan(sel),false)}
+ function wiSet(k,fn){const G=JSON.parse(JSON.stringify(S.gw||{})),g=G[k]||(G[k]={});g.it=g.it||{};fn(g);
+  Object.keys(g.it).forEach(x=>{const v=g.it[x];if(v.on==null)delete v.on;if(!v.u)delete v.u;if(!Object.keys(v).length)delete g.it[x]});if(!Object.keys(g.it).length)delete g.it;if(!g.u)delete g.u;if(!Object.keys(g).length)delete G[k];
+  if(Object.keys(G).length)S.gw=G;else delete S.gw;try{persist()}catch(x){}wiSync()}
+ function wiEvt(t){const d=t.dataset||{};if(d.wu){wiSet(d.wu,g=>{g.u=String(t.value).trim()});return true}
+  const k=d.wc||d.wi;if(!k)return false;const i=whatIf(gpSel()).g[k].items[+d.j];if(!i)return true;
+  wiSet(k,g=>{const v=g.it[i.x.k]=g.it[i.x.k]||{};if(d.wc)v.on=t.checked;else{v.u=String(t.value).trim();if(uval(v.u)!=null)v.on=true;else delete v.on}});return true}
  // ---- UI
  const ST={yes:['Qualifies','#166534','#dcfce7'],cond:['Not yet','#9a3412','#ffedd5'],low:['Little benefit','#475569','#e2e8f0'],no:['Not eligible','#991b1b','#fee2e2'],check:['Check','#854d0e','#fef9c3'],na:['Not applicable','#475569','#f1f5f9'],nn:['Not needed','#475569','#f1f5f9']};
  const st=document.createElement('style');st.textContent=`body[data-view=grants] #grS{display:flex}
@@ -2899,7 +2956,10 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
  #grS .bandkey td{color:#111;text-align:center;font-size:12px}#grS .bandkey th{text-align:center}#grS .bandkey td.l,#grS .bandkey th.l{text-align:left}
  #grS .pt2{font-size:12px;color:var(--mut)}#grS .stt{display:inline-block;padding:2px 8px;border-radius:6px;font-weight:600;font-size:12px;white-space:nowrap}
  #grS .why{text-align:left;font-size:12.5px;max-width:520px}#grS .gsum{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 4px}#grS .gsum div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
- #grS details{margin-top:4px}#grS summary{cursor:pointer;color:var(--acc)}#grS .gtab{display:flex;gap:6px;margin:6px 0 2px}#grS .gtab button.on{font-weight:600}#grS .gpk{display:flex;flex-wrap:wrap;gap:6px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}#grS .gpk label{display:inline-flex!important;grid-template-columns:none!important;align-items:center;gap:6px;font-weight:600;white-space:nowrap;margin:0;padding:0;width:auto}#grS .gpk input{width:auto;margin:0;min-height:0}#grS .gpc{border-left:3px solid var(--line);padding-left:10px;margin:10px 0}`;document.head.appendChild(st);
+ #grS details{margin-top:4px}#grS summary{cursor:pointer;color:var(--acc)}#grS .gtab{display:flex;gap:6px;margin:6px 0 2px}#grS .gtab button.on{font-weight:600}#grS .gpk{display:flex;flex-wrap:wrap;gap:6px 16px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}#grS .gpk label{display:inline-flex!important;grid-template-columns:none!important;align-items:center;gap:6px;font-weight:600;white-space:nowrap;margin:0;padding:0;width:auto}#grS .gpk input{width:auto;margin:0;min-height:0}#grS .gpc{border-left:3px solid var(--line);padding-left:10px;margin:10px 0}
+ #grS .wix{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}#grS #wiR{position:sticky;top:8px}@media(max-width:900px){#grS .wix{grid-template-columns:minmax(0,1fr)}#grS #wiR{position:static}}
+ #grS .wig{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}#grS .wih{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}#grS .wiu{display:inline-flex;align-items:center;gap:8px;font-size:13px}#grS .wig input[type=text]{width:76px;text-align:right}#grS .wiu input{font-weight:600}
+ #grS .wig summary{font:600 13px system-ui,sans-serif}#grS .wig td{vertical-align:middle}#grS .wib{display:flex;gap:6px;margin:6px 0}#grS .wic{display:flex;align-items:flex-start;gap:7px}#grS .wic input{width:auto;margin:2px 0 0;min-height:0;flex:none}#grS .wic label{display:block!important;margin:0;font-weight:400;color:inherit}#grS .wit td{vertical-align:middle}#grS .wit tr.chg td{background:color-mix(in srgb,var(--acc) 9%,transparent)}`;document.head.appendChild(st);
  const sc=document.createElement('section');sc.id='grS';sc.className='scr';
  sc.innerHTML='<div class="top"><button id="grBack" class="ic" aria-label="Back">‹</button><div class="pt"><h1 id="grName" style="font-size:18px;margin:0">Ratings and grants</h1><span id="grAddr" class="mut"></span></div><span class="gtab"><button id="grT1" class="on">Fabric ratings</button><button id="grT2">Grants</button><button id="grT3">Upgrade path</button></span></div><div class="gmain" id="grB"></div>';
  const anchor=document.getElementById('dash');anchor.after(sc);
@@ -2936,7 +2996,10 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
  window.grUI=grUI;
  const _s=show;show=function(v){if(v==='grants'){const cur=document.body.dataset.view;if(cur&&cur!=='grants')from=cur;if(typeof FSM!=='undefined'&&FSM.on)fsToggle(false);document.body.dataset.view='grants';grUI();sc.scrollTop=0;return}return _s.apply(this,arguments)};
  $('#grBack').onclick=()=>show(from==='edit'?'edit':'dash');$('#grT1').onclick=()=>{tab=1;grUI()};$('#grT2').onclick=()=>{tab=2;grUI()};$('#grT3').onclick=()=>{tab=3;grUI()};
- $('#grB').addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.gp;if(!k)return;const s=new Set(gpSel());e.target.checked?s.add(k):s.delete(k);S.gp=PG.map(p=>p[0]).filter(x=>s.has(x));if(!S.gp.length)delete S.gp;try{persist()}catch(x){}grUI()});
+ $('#grB').addEventListener('input',e=>{if(e.target.type!=='checkbox')wiEvt(e.target)});
+ $('#grB').addEventListener('click',e=>{const d=e.target.dataset||{},k=d.wa||d.wn;if(!k)return;const L=whatIf(gpSel()).g[k].items;wiSet(k,g=>L.forEach(i=>{if(!i.na){const v=g.it[i.x.k]=g.it[i.x.k]||{};v.on=!!d.wa}}))});
+ $('#grB').addEventListener('toggle',e=>{const k=e.target.dataset&&e.target.dataset.wd;if(k)e.target.open?wiOpen.add(k):wiOpen.delete(k)},true);
+ $('#grB').addEventListener('change',e=>{if(wiEvt(e.target))return;const k=e.target.dataset&&e.target.dataset.gp;if(!k)return;const s=new Set(gpSel());e.target.checked?s.add(k):s.delete(k);S.gp=PG.map(p=>p[0]).filter(x=>s.has(x));if(!S.gp.length)delete S.gp;try{persist()}catch(x){}grUI()});
  // ---- Printable report (uses the app's report preview dialog, like the heat loss survey)
  const ABOUT={hli:'The home\u2019s total heat loss through the fabric and ventilation, per m\u00b2 of floor. SEAI treats 2.3 or less as ready for a heat pump.',
   roof:'Heat rises, so the roof is usually the cheapest place to start. Around 300 mm of insulation at ceiling level brings an attic to Good.',
@@ -2969,7 +3032,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
   <table><thead><tr><th style="width:22%">Measure</th><th style="width:17%">Grant</th><th style="width:12%">Status</th><th>Why</th></tr></thead><tbody>${show.map(r=>{const s=ST[r.st]||ST.check;return`<tr><td><b>${E(r.m)}</b></td><td>${E(r.g)}</td><td><span class="st" style="color:${s[1]};background:${s[2]}">${s[0]}</span></td><td class="ab" style="margin:0">${E(r.why)}</td></tr>`}).join('')}</tbody></table>
   <h3>Before any work starts</h3><ul class="ab"><li>Apply to SEAI and get the grant offer before buying materials or starting work. Use SEAI-registered contractors.</li><li>One grant per measure per home. Accept the offer within 30 days and finish within 8 months. A post-works BER is needed for payment.</li><li><b>One Stop Shop:</b> a whole-house upgrade to at least B2, managed for you with grants taken off the price; adds floor insulation (${eur(GR.oss.floor)}), ventilation (${eur(GR.oss.vent)}) and airtightness (${eur(GR.oss.air)}).</li><li><b>Warmer Homes Scheme:</b> free upgrades for owners on a qualifying welfare payment, in homes built before 2006.</li></ul>
   <p class="note">Grant amounts and rules were checked on seai.ie on ${GR.checked} and can change. This is guidance only; confirm with SEAI (www.seai.ie) before committing to any work.</p>`;
-  if(gpSel().length){h+=`<h2 class="pb">3. Upgrade path for the grants you\u2019re interested in</h2>`+planHtml(upgradePlan(gpSel()),true)}
+  if(gpSel().length){const ws=gpSel(),wg=wiAny(ws)?whatIf(ws).g:null;h+=`<h2 class="pb">3. Upgrade path for the grants you\u2019re interested in</h2>`+(wg?`<h3>Ratings before and after</h3>${wiTable(ws,true,R)}<p class="note">Based on: ${WGO.filter(k=>wg[k]).map(k=>E(WG[k].r.toLowerCase()+' ('+WG[k].n+': '+wiSum(k,wg[k])+')')).join('; ')}. An estimate only; a post-works BER confirms the result.</p>`:'')+planHtml(upgradePlan(gpSel()),true)}
   return`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${nm} - fabric ratings and grants</title><style>${pg}${css}</style>${P&&pj2()?`<script>window.PagedConfig={auto:true,after:()=>{try{const pg=document.querySelector('.pagedjs_page'),fit=()=>{const z=Math.min(1,(innerWidth-28)/(pg?pg.offsetWidth:800));let st=document.getElementById('pvz');if(!st){st=document.createElement('style');st.id='pvz';document.head.appendChild(st)}st.textContent='@media screen{html,body{background:#e5e7eb}.pagedjs_pages{display:flex;flex-direction:column;align-items:center;gap:14px;padding:16px 0;zoom:'+z+'}.pagedjs_page{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.18)}}'};fit();addEventListener('resize',fit)}catch(e){}try{parent.postMessage({pv:'done',pages:document.querySelectorAll('.pagedjs_page').length},'*')}catch(e){}}};<\/script><script src="${pj2()}" onerror="parent.postMessage({pv:'fail'},'*')"><\/script>`:''}</head><body>${h}</body></html>`}
  window.grReport=grReport;
  report=function(o){return GRM?grReport(o||{}):_rep2.apply(this,arguments)};
@@ -2982,7 +3045,7 @@ $('#csB').addEventListener('input',e=>{if(e.target.dataset.ntx==null||!CS)return
 })();
 </script>
 <script>
-// installable app: offline cache + persistent storage (build 20261223-223128)
+// installable app: offline cache + persistent storage (build 20261223-225136)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of BER Work Book is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script></body></html>
