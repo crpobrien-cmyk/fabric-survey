@@ -1,6 +1,6 @@
 {
- "name": "Green Assessment Studio",
- "short_name": "GA Studio",
+ "name": "BER Work Book by Green Assessment",
+ "short_name": "BER Work Book",
  "description": "BER/DEAP fabric survey",
  "start_url": "./",
  "scope": "./",
