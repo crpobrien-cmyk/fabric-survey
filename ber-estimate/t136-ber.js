@@ -1,0 +1,9 @@
+// Loads a survey JSON in the app and prints the estimate. Usage: node t136-ber.js app/index.html survey.json shotdir
+const {chromium}=require('/opt/node-tools/node_modules/playwright-core'),fs=require('fs');const [,,app,js,out]=process.argv;
+(async()=>{const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'});const p=await b.newPage({viewport:{width:1280,height:800},deviceScaleFactor:2});const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>/BER|HLI/.test(m.text())&&errs.push(m.text()));
+await p.goto('file://'+app);await p.waitForFunction(()=>!!window.polygonClipping);const d=JSON.parse(fs.readFileSync(js));
+const o=await p.evaluate(d=>{$('#welcome')&&$('#welcome').classList.remove('on');newA(d);show('edit');const e=berEst();const PV=[];IT().forEach(it=>(it.pv||[]).forEach(a=>PV.push([a.type,a.n,a.wp,a.shade,pvGen(it,a)])));return{e,PV}},d);
+const e=o.e;if(e.r){const{r,I}=e;console.log(r.band,r.kwh.toFixed(2),'HLI',e.H.hli.toFixed(3));for(const k of['Vd','taps','dist','store','prim','dhwMain','use','extra','gross','pv','pvIn'])console.log(k,r[k]&&+r[k].toFixed(1));console.log('d',r.d,'\np',r.p,'\ngains',r.gains);console.log(JSON.stringify({...I,win:I.win.length}))}console.log(e.as,e.miss,JSON.stringify(o.PV));
+await p.waitForTimeout(1500);await p.screenshot({path:out+'/edit.png'});await p.click('#berE');await p.waitForTimeout(300);await p.screenshot({path:out+'/dlg.png'});await p.evaluate(()=>{const D=document.getElementById('berD');D.style.maxHeight='none';D.scrollTop=0});await p.setViewportSize({width:1280,height:1500});await p.locator('#berD').screenshot({path:out+'/dlgfull.png'});await p.click('#berX');
+await p.setViewportSize({width:800,height:1280});await p.waitForTimeout(500);await p.screenshot({path:out+'/portrait.png'});
+await p.evaluate(()=>show('dash'));await p.waitForTimeout(300);await p.screenshot({path:out+'/dash.png'});console.log('errors',errs);await b.close()})();
