@@ -1,0 +1,34 @@
+// Efficiency auto-fill. Usage: node t138-eff.js app/index.html shotdir
+const {chromium}=require('/opt/node-tools/node_modules/playwright-core');const [,,app,out]=process.argv;
+(async()=>{const b=await chromium.launch({executablePath:'/opt/pw-browsers/chromium'}),p=await b.newPage({viewport:{width:1100,height:1000}}),errs=[];p.on('pageerror',e=>errs.push(e.message));let bad=0;
+const ok=(n,c,x)=>{console.log(c?'ok  ':'FAIL',n,c?'':JSON.stringify(x));if(!c)bad++};
+await p.goto('file://'+app);await p.waitForFunction(()=>!!window.polygonClipping);
+await p.evaluate(()=>{$('#welcome').classList.remove('on');newA();S.year='1985';show('edit');});
+const open=()=>p.evaluate(()=>{show('dash');const f=$('#heatF');if(!f){[...document.querySelectorAll('#dash button,[data-tab]')].length}});
+await open();console.log('heatF present',await p.evaluate(()=>{heatRender();const f=$('#heatF');let e=f;while(e){if(getComputedStyle(e).display==='none')e.style.display='block';e=e.parentElement}return !!f}));
+const sel=async(k,v)=>{await p.evaluate(([k,v])=>{const e=document.querySelector(`#forms [data-hk="${k}"]`);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))},[k,v])};
+const g=()=>p.evaluate(()=>({eff:S.heat.eff,effs:hv('effs'),harp:S.heat.harp||'',box:document.querySelector('#forms [data-hk="eff"]').value,note:$('#effN').textContent,src:document.querySelector('#forms [data-hk="effs"]').value}));let r;
+ok('nothing chosen: box blank, default offered',await p.evaluate(()=>document.querySelector('#forms [data-hk="eff"]').value===''&&/Use 83%/.test($('#effN').textContent)));
+await sel('sys','Oil boiler');await sel('fuel','Heating oil');r=await g();ok('oil condensing 83',r.box==='83'&&r.effs==='DEAP default',r);
+await sel('comb','Yes');r=await g();ok('combi 81',r.box==='81',r);await sel('comb','No');
+await sel('cond','No');r=await g();ok('non-condensing, no year 65',r.box==='65'&&/year not entered/.test(r.note),r);
+await sel('yr','19');r=await g();ok('half typed year ignored',r.box==='65',r);
+for(const[y,e]of[['1980','65'],['1990','70'],['2003','79']]){await sel('yr',y);r=await g();ok('oil '+y+' '+e,r.box===e,r)}
+await sel('sys','Gas boiler');await sel('fuel','Mains gas');r=await g();ok('gas 2003 73',r.box==='73',r);await sel('yr','1990');r=await g();ok('gas 1990 room sealed 68',r.box==='68',r);await sel('comb','Yes');r=await g();ok('gas combi 1990 70',r.box==='70',r);await sel('flue','Balanced flue');r=await g();ok('gas combi 1990 balanced 65',r.box==='65',r);
+await sel('sys','Air-to-water heat pump');r=await g();ok('heat pump radiators 175',r.box==='175',r);await sel('emit','Underfloor, pipes in concrete slab');r=await g();ok('heat pump underfloor 250',r.box==='250',r);
+await sel('sys','Oil boiler');await sel('fuel','Heating oil');await sel('comb','No');await sel('cond','Yes');
+await sel('mk','Grant');await sel('md','Euroflame Boiler House');r=await g();ok('model without figure: default',r.box==='83',r);
+ok('qualifier offered',await p.evaluate(()=>[...document.querySelectorAll('#dl_q option')].some(o=>/90-120/.test(o.value))));
+await sel('q','Condensing Boilerhouse 90-120');r=await g();ok('Grant 90-120 92.1',r.box==='92.1'&&r.effs==='HARP database',r);
+await sel('q','Condensing Boilerhouse 50-70');r=await g();ok('other size back to default',r.box==='83'&&r.effs==='DEAP default',r);
+await sel('eff','93.4');r=await g();ok('typed: source HARP',r.effs==='HARP database'&&r.src==='HARP database'&&/next time/.test(r.note),r);
+await sel('harp','TEST1');await sel('comb','Yes');r=await g();ok('typed not replaced',r.box==='93.4',r);await sel('comb','No');
+await sel('md','Euroflame Indoor Condensing');r=await g();ok('typed kept when the new model has no figure',r.box==='93.4',r);
+await sel('eff','');await sel('effs','DEAP default');r=await g();ok('choose DEAP default fills',r.box==='83',r);await sel('effs','HARP database');r=await g();ok('choose HARP clears the default',r.box==='',r);
+await p.evaluate(()=>{newA();S.year='1985';show('dash');heatRender()});await sel('sys','Oil boiler');await sel('mk','grant');await sel('md','Euroflame Boiler House');await sel('q','condensing boilerhouse 50-70');r=await g();ok('remembered in a new assessment, with HARP ref',r.box==='93.4'&&r.harp==='TEST1'&&/entered before/.test(r.note),r);
+await p.evaluate(()=>{localStorage.setItem('fs:prod',JSON.stringify([{mk:'Test',md:'Boiler A',q:'A1',eff:90.5,kw:20},{mk:'Test',md:'Boiler A',q:'A2',eff:91.5,kw:30}]));PROD=null;newA();show('dash');heatRender()});
+await sel('sys','Gas boiler');await sel('mk','Test');await sel('md','Boiler A');r=await g();ok('two sizes, none chosen: default',r.box==='83',r);await sel('q','A2');r=await g();ok('imported list figure by qualifier',r.box==='91.5'&&r.effs==='Manufacturer declared',r);
+await p.evaluate(()=>{newA();show('dash');heatRender()});await p.evaluate(()=>document.querySelector('[data-hsa="eff"]').click());r=await g();ok('Use button',r.box==='83',r);
+await p.evaluate(()=>{const s=JSON.parse(JSON.stringify(S));s.heat={sys:'Oil boiler',mk:'M',md:'X1',eff:'88.8',effs:'HARP database'};newA(s);});ok('learnt from an opened assessment',await p.evaluate(()=>{const m=JSON.parse(localStorage.getItem('fs:effm'));return m['m|x1|']&&m['m|x1|'].e===88.8}));
+await p.evaluate(()=>{document.querySelector('#forms').scrollIntoView();document.querySelector('#forms [data-hk="eff"]').scrollIntoView({block:'center'})});await p.screenshot({path:out+'/eff.png'});
+ok('no page errors',!errs.length,errs);console.log(bad?bad+' FAILED':'ALL PASS');await b.close();process.exit(bad?1:0)})();

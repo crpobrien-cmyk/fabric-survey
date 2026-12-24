@@ -16,15 +16,8 @@ function berInputs(){const H=hliCalc();if(!H)return null;const as=[],add=(t,v)=>
  const sysE=g===2||/^Electric/.test(sys),fuel=sysE?'Electricity':sys==='Oil boiler'&&!ent('fuel')?'Heating oil':sys==='LPG boiler'&&!ent('fuel')?'Bulk LPG':sys==='Solid fuel boiler'&&!ent('fuel')?'Solid multi-fuel':hv('fuel'),elec=fuel==='Electricity',gas=/gas|LPG/i.test(fuel),yr=num((S.heat||{}).yr),em=hv('emit'),ufh=/^Underfloor/.test(em),cond=isBoiler()&&hv('cond')==='Yes';
  if(!ent('sys'))add('Heating system',sys+' (nothing chosen yet)');
  let eff=num((S.heat||{}).eff);if(eff&&eff<15)eff*=100;
- if(!eff){let why='';
-  if(sys==='Gas boiler'||sys==='LPG boiler'){eff=cond?83:!yr?65:yr>=1998?73:/Room sealed/.test(hv('flue'))?68:65}
-  else if(sys==='Oil boiler'){const cb=hv('comb')==='Yes';eff=cond?(cb?81:83):!yr?65:yr>=1998?(cb?76:79):yr>=1985?70:65}
-  else if(sys==='Solid fuel boiler')eff=/pellet|chip/i.test(fuel)?65:60;
-  else if(g===2){eff=(sys==='Ground-source heat pump'?320:250)*(ufh?1:/Fan coil/.test(em)?.85:.7);why=' (default heat pump, '+em.toLowerCase()+')'}
-  else if(g===3)eff=75;else if(sysE||elec)eff=100;
-  else if(g===6)eff=gas?63:/oil/i.test(fuel)?55:60;else eff=gas||/oil/i.test(fuel)?70:60;
-  if(isBoiler()&&!sysE)why=' ('+(cond?'condensing':'non-condensing')+(!ent('cond')?', assumed':'')+(cond||yr?'':', year not entered')+')';
-  add('Main heating efficiency',Math.round(eff)+'%'+why)}
+ if(!eff){const kn=effKnown(),x=kn||effDef();eff=x.v;add('Main heating efficiency',x.v+'% ('+x.why+(isBoiler()&&!kn&&!ent('cond')?', condensing assumed':'')+')')}
+ else if(hv('effs')==='DEAP default')add('Main heating efficiency',eff+'% is a DEAP default, not the figure for this model');
  const raw=eff;let k=1;if(C.ilk===false)k*=.95;if(cond&&hv('comp')!=='None')k*=gas&&!/LPG/.test(fuel)?1.02:1.01;const distG=g===3?1/1.1:1;
  if(g===3)add('Group heating','10% distribution loss, charging linked to use');
  I.main={eff:eff*k*distG,pef:pefOf(fuel),nm:sys+', '+low(fuel)};I.group=g===3;
