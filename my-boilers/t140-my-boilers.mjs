@@ -13,23 +13,23 @@ async function dev(){const c=await b.newContext({viewport:{width:1100,height:100
  p.mine=()=>p.evaluate(()=>myList());p.h=()=>p.evaluate(()=>({...S.heat}));p.opts=l=>p.evaluate(l=>[...document.querySelectorAll('#dl_'+l+' option')].map(o=>o.value),l);return p}
 const p=await dev();let r,h;
 await p.fresh();ok('hint when blank',/keeps it for next time/.test(await p.textContent('#myN')));
-await p.set('sys','Oil boiler');await p.set('mk','Trianco');r=await p.mine();ok('make alone not saved',!r.length,r);
+await p.set('sys','Oil boiler');await p.set('mk','Zebraco');r=await p.mine();ok('make alone not saved',!r.length,r);
 await p.set('md','Euro');await p.set('md','Eurostar 100');r=await p.mine();ok('finishing the name replaces it',r.length===1&&r[0].md==='Eurostar 100'&&r[0].c==='oil',r);
 await p.set('q','WH90');await p.set('kw','26');await p.set('eff','85.4');await p.set('harp','H77');await p.set('cond','No');await p.set('comb','Yes');
 r=await p.mine();ok('one entry with all details',r.length===1&&r[0].q==='WH90'&&r[0].kw==='26'&&r[0].eff===85.4&&r[0].s==='HARP database'&&r[0].harp==='H77'&&r[0].cond==='No'&&r[0].comb==='Yes',r);
 ok('note and count',/Saved in My boilers/.test(await p.textContent('#myN'))&&/\(1\)/.test(await p.textContent('#myB')));
 await p.evaluate(()=>$('#myB').scrollIntoView({block:'center'}));await p.screenshot({path:out+'/saved.png'});
 await p.reload();await p.waitForFunction(()=>!!window.polygonClipping);await p.evaluate(()=>$('#welcome').classList.remove('on'));
-await p.fresh();ok('not offered for gas',!(await p.opts('mk')).includes('Trianco'));
-await p.set('sys','Oil boiler');ok('make offered for oil after a restart',(await p.opts('mk')).includes('Trianco'));
-await p.set('mk','Trianco');ok('model offered',(await p.opts('md')).join()==='Eurostar 100',await p.opts('md'));
+await p.fresh();ok('not offered for gas',!(await p.opts('mk')).includes('Zebraco'));
+await p.set('sys','Oil boiler');ok('make offered for oil after a restart',(await p.opts('mk')).includes('Zebraco'));
+await p.set('mk','Zebraco');ok('model offered',(await p.opts('md')).join()==='Eurostar 100',await p.opts('md'));
 await p.set('md','Eurostar 100');h=await p.h();ok('details fill in',h.q==='WH90'&&h.kw==='26'&&h.eff==='85.4'&&h.effs==='HARP database'&&h.harp==='H77'&&h.cond==='No'&&h.comb==='Yes',h);
 r=await p.mine();ok('picking adds nothing',r.length===1,r);
 await p.set('md','Contractor 50');h=await p.h();ok('another boiler: old details cleared',!h.kw&&!h.harp&&!h.q&&!h.cond&&h.effs==='DEAP default',h);
 r=await p.mine();ok('second boiler saved without the first one\'s details',r.length===2&&r.some(x=>x.md==='Contractor 50'&&!x.kw&&!x.eff&&!x.q)&&r.some(x=>x.md==='Eurostar 100'&&x.kw==='26'),r);
 await p.set('md','Redfyre 70');r=await p.mine();ok('a different model does not replace the last',r.length===3,r);
 // corrected figure
-await p.fresh();await p.set('sys','Oil boiler');await p.set('mk','trianco');await p.set('md','eurostar 100');await p.set('eff','86');r=await p.mine();ok('newer figure kept, still one entry',r.length===3&&r.find(x=>/eurostar/i.test(x.md)).eff===86,r);
+await p.fresh();await p.set('sys','Oil boiler');await p.set('mk','zebraco');await p.set('md','eurostar 100');await p.set('eff','86');r=await p.mine();ok('newer figure kept, still one entry',r.length===3&&r.find(x=>/eurostar/i.test(x.md)).eff===86,r);
 // built-in list
 await p.fresh();const n0=(await p.mine()).length;await p.set('mk','Ideal');await p.set('md','Logic+');await p.set('eff','89');r=await p.mine();ok('listed boiler not saved again',r.length===n0,r);
 await p.set('q','C24');r=await p.mine();ok('new size of a listed boiler saved',r.length===n0+1&&r.some(x=>x.q==='C24'),r);
@@ -43,11 +43,11 @@ await p.evaluate(()=>newA({...blank(),heat:{sys:'Gas boiler',mk:'Potterton',md:'
 // sync
 const q=await dev();await p.evaluate(()=>syncAll(true));await q.evaluate(()=>syncAll(true));r=await q.mine();const pm=await p.mine();ok('second device gets them',r.length===pm.length&&r.length>3,r);
 ok('not listed as an assessment',!(await q.evaluate(()=>idx().some(e=>/boiler/.test(e.id)))));
-await q.fresh();await q.set('sys','Oil boiler');await q.set('mk','Trianco');await q.set('md','Eurostar 100');h=await q.h();ok('details fill in on the second device',h.kw==='26'&&h.eff==='86',h);
+await q.fresh();await q.set('sys','Oil boiler');await q.set('mk','Zebraco');await q.set('md','Eurostar 100');h=await q.h();ok('details fill in on the second device',h.kw==='26'&&h.eff==='86',h);
 await q.evaluate(()=>{$('#myB').scrollIntoView({block:'center'});myDlg()});await q.screenshot({path:out+'/list.png'});
 const n2=r.length;await q.click('#myD [data-myr*="contractor"]');ok('remove',(await q.mine()).length===n2-1);await q.click('#myD [data-myx]');
 await q.evaluate(()=>syncAll(true));await p.evaluate(()=>syncAll(true));ok('removed on the first device too',!(await p.mine()).some(x=>x.md==='Contractor 50'));
-await p.evaluate(()=>newA({...blank(),heat:{sys:'Oil boiler',mk:'Trianco',md:'Contractor 50'}}));ok('opening an old survey does not bring it back',!(await p.mine()).some(x=>x.md==='Contractor 50'));
-await p.fresh();await p.set('sys','Oil boiler');await p.set('mk','Trianco');await p.set('md','Contractor 50');ok('typing it again does',(await p.mine()).some(x=>x.md==='Contractor 50'));
+await p.evaluate(()=>newA({...blank(),heat:{sys:'Oil boiler',mk:'Zebraco',md:'Contractor 50'}}));ok('opening an old survey does not bring it back',!(await p.mine()).some(x=>x.md==='Contractor 50'));
+await p.fresh();await p.set('sys','Oil boiler');await p.set('mk','Zebraco');await p.set('md','Contractor 50');ok('typing it again does',(await p.mine()).some(x=>x.md==='Contractor 50'));
 await p.route('https://fake.netlify.app/**op=boilers**',r=>r.fulfill({status:400,headers:{'access-control-allow-origin':'*'},body:'{"error":"unknown request"}'}));await p.evaluate(()=>{show('home');return syncAll(true)});ok('assessments still sync if the boilers fail',/Synced .*My boilers could not/.test(await p.textContent('#hsy')),await p.textContent('#hsy'));
 ok('no page errors',!p.errs.length&&!q.errs.length,[p.errs,q.errs]);console.log(bad?bad+' FAILED':'ALL PASS');await b.close();process.exit(bad?1:0);
