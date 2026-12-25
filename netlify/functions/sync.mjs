@@ -65,6 +65,18 @@ export default async (req) => {
       if (s == null) return json({ error: "not found" }, 404);
       return new Response(s, { headers: { ...CORS, "content-type": "text/plain" } });
     }
+    // boilers typed in on any device: the newest entry for each boiler wins, and the merged list goes back
+    if (op === "boilers" && req.method === "POST") {
+      const sent = await req.json(), have = (await A.get("_boilers", { type: "json" })) || {};
+      if (!sent || typeof sent !== "object" || Array.isArray(sent)) return json({ error: "bad boiler list" }, 400);
+      let changed = false;
+      for (const [k, x] of Object.entries(sent)) {
+        if (k.length > 300 || !x || typeof x !== "object" || !(+x.t > 0) || JSON.stringify(x).length > 2000) continue;
+        if (!have[k] || +x.t > have[k].t) { have[k] = x; changed = true; }
+      }
+      if (changed) await A.setJSON("_boilers", have);
+      return json(have);
+    }
     return json({ error: "unknown request" }, 400);
   } catch (e) {
     return json({ error: String((e && e.message) || e) }, 500);
