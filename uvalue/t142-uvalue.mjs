@@ -13,10 +13,17 @@ await p.evaluate(() => {
   const rm = (name, x, y, w, h, o = {}) => ({ name, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], h: 2.4, ops: [], fl: 0, ex: [], ...o });
   newA({ ...blank(), rooms: [rm('Living', 0, 0, 5, 4), rm('Kitchen', 5, 0, 4, 4)] }); S.year = '1985'; show('edit'); F = 0; sel = null; fit(); all();
 });
-const U = f => p.evaluate(f), row = k => p.locator(`#edSide [data-uv=${k}]`).first();
+const U = f => p.evaluate(f), row = k => ({ click: async () => { if (!await p.evaluate(() => document.getElementById('uvP').open)) await p.click(`#floors [data-uvp=${k === 'w' ? 'w' : 'f'}]`); await p.locator(`#uvP [data-uv=${k}]`).first().click(); } });
+const shut = () => p.click('#uvPX');
 const uh = p.locator('#uvH'), inn = s => uh.locator(s);
 const base = await U(() => ({ fe: deapEntries().find(s => s.t === '2.1 Floors').items.find(i => /^Floor entries/.test(i.t || '')).rows, hli: hliCalc().hli, hl: hlCalc() && 1 }));
 ok('no build-up: floor entry keeps the DEAP default', base.fe.length === 1 && base.fe[0][8] === '', base.fe[0].join(' | '));
+
+// the two buttons
+ok('buttons beside Property details and Heating', (await p.locator('#floors button').allTextContents()).join('|').includes('Property details|Heating|Wall U-values|Floor U-values'));
+ok('nothing left in the floor panel', await p.locator('#edSide [data-uv]').count() === 0);
+await p.click('#floors [data-uvp=w]'); ok('walls only', await p.locator('#uvP [data-uv=w]').count() === 1 && await p.locator('#uvP [data-uv=g]').count() === 0); await shut();
+await p.click('#floors [data-uvp=f]'); ok('floors only', await p.locator('#uvP [data-uv=g]').count() === 1 && await p.locator('#uvP [data-uv=w]').count() === 0); await shut();
 
 // ground floor
 await row('g').click(); ok('calculator opens', await p.evaluate(() => document.getElementById('uvD').open));
@@ -37,8 +44,8 @@ await inn('#undo').click();
 await U(() => { sel = { r: 0, w: 0 } }); await inn('#i-name').click(); await p.keyboard.type('Kitchen floor x'); await p.keyboard.press('Backspace'); await p.keyboard.press('Backspace');
 ok('Backspace does not delete from the plan', await U(() => S.rooms.length) === 2 && await inn('#i-name').inputValue() === 'Kitchen floor'); await U(() => { sel = null });
 await inn('[data-a=use]').click();
-const g = await U(() => { const q = gfParts()[0], u = gfUse(q); return { a: q.a, e: q.e, U: u.U, raw: u.r.U, fe: deapEntries().find(s => s.t === '2.1 Floors').items.find(i => /^Floor entries/.test(i.t || '')).rows, hli: hliCalc(), hl: hlCalc(), txt: document.querySelector('#edSide').textContent } });
-ok('floor panel shows it', /Kitchen floor/.test(g.txt) && g.txt.includes(g.U.toFixed(2)));
+const g = await U(() => { const q = gfParts()[0], u = gfUse(q); return { a: q.a, e: q.e, U: u.U, raw: u.r.U, fe: deapEntries().find(s => s.t === '2.1 Floors').items.find(i => /^Floor entries/.test(i.t || '')).rows, hli: hliCalc(), hl: hlCalc(), txt: document.querySelector('#uvPB').textContent } });
+ok('floor pop-up shows it', /Kitchen floor/.test(g.txt) && g.txt.includes(g.U.toFixed(2)));
 ok('DEAP floor entry has the U-value', g.fe[0][8] === g.U.toFixed(2), g.fe[0].join(' | '));
 ok('HLI changes', g.hli.hli < base.hli && g.hli.fBuN === 1, base.hli.toFixed(3) + ' to ' + g.hli.hli.toFixed(3));
 ok('room heat loss uses it', JSON.stringify(g.hl).includes('Calculated build-up (ISO 13370)'));
@@ -49,7 +56,8 @@ await U(() => { S.rooms[1].pts = [[5, 0], [15, 0], [15, 4], [5, 4]]; refresh() }
 ok('follows the plan', Math.abs(await U(() => gfUse(gfParts()[0]).r.U) - g.raw) > .001, g.raw.toFixed(4) + ' to ' + await U(() => gfUse(gfParts()[0]).r.U.toFixed(4)));
 
 // walls for the floor
-await U(() => all()); await row('w').click(); await inn('#i-build').selectOption({ label: 'Hollow block, internal insulation' }); await inn('[data-a=use]').click();
+await U(() => all()); await shut(); await row('w').click(); await inn('#i-build').selectOption({ label: 'Hollow block, internal insulation' }); await inn('[data-a=use]').click(); if (shots) await p.screenshot({ path: shots + '/8-wall-list.png' }); await shut();
+ok('floor panel says a build-up is in charge', /wall build-up is set for this floor/.test(await p.textContent('#edSide')));
 let w = await U(() => ({ a: wallU(S.rooms[0], 0), t: tables().Walls[1], wt: deapData().WT, bu: S.floors[0].bu.w.m.U, chk: deapCheck().map(x => x.t).join(' / ') }));
 ok('every wall takes the floor build-up', w.a.U === w.bu && w.a.src === 'bu' && w.wt.length === 1, w.wt[0].con + ' | ' + w.wt[0].ins + ' | ' + w.wt[0].u);
 ok('no "construction not set" check', !/wall construction not set/.test(w.chk));
@@ -78,7 +86,11 @@ ok('roof pop-up shows it', /Calculated build-up/.test(await p.textContent('#rdU'
 const rf = await U(() => ({ t: tables().Roofs[1], chk: deapCheck().map(x => x.t).join(' / ') })); ok('roof takes it', rf.t[12] === 'Calculated build-up' && /Mineral wool/.test(rf.t[9]), rf.t.join(' | '));
 // extension has its own row; floor over a garage
 await U(() => { S.exts = [{ id: 'e1', name: 'Rear extension', year: '2015' }]; S.rooms.push({ name: 'Sun', pts: [[0, 4], [5, 4], [5, 7], [0, 7]], h: 2.4, ops: [], fl: 0, ex: [], xe: 'e1' }); F = 0; sel = null; all() });
-ok('extension has its own floor and wall rows', await p.locator('#edSide [data-uv=g]').count() === 2 && await p.locator('#edSide [data-uv=w]').count() === 2);
+await p.click('#floors [data-uvp=w]'); const nw = await p.locator('#uvP [data-uv=w]').count(); await shut(); await p.click('#floors [data-uvp=f]'); const ng = await p.locator('#uvP [data-uv=g]').count(); await shut(); ok('extension has its own floor and wall rows', ng === 2 && nw === 2);
+// a storey that is not the one on screen
+await U(() => { window.__s = JSON.stringify(S); S.floors.push({ name: 'First floor', h: 2.4 }); S.rooms.push({ name: 'Bed', pts: [[0, 0], [5, 0], [5, 4], [0, 4]], h: 2.4, ops: [], fl: 1, ex: [] }); F = 0; all() });
+await p.click('#floors [data-uvp=w]'); await p.locator('#uvP [data-uv=w][data-uf="1"]').click(); ok('title names the storey', /First floor/.test(await inn('#ttl').textContent())); await inn('[data-a=use]').click(); await shut();
+ok('goes to that storey only', await U(() => !!S.floors[1].bu.w.m && wallU(S.rooms[S.rooms.length - 1], 0).src === 'bu' && F === 0)); await U(() => { S = JSON.parse(window.__s); all() });
 const fe = await U(() => deapEntries().find(s => s.t === '2.1 Floors').items.find(i => /^Floor entries/.test(i.t || '')).rows); ok('parts stay separate in DEAP', fe.length === 2 && fe.filter(r => r[8]).length === 1);
 // totals, grants, BER, PDF, undo, save and reload
 const z = await U(() => { const R = grRatings(); return { fl: R.floor, cav: R.cav.a, oth: R.oth.a, ber: berEst().as } }).catch(e => ({ err: e.message })); ok('ratings run', z.fl && /Calculated floor/.test(z.fl.note), JSON.stringify(z).slice(0, 160));
@@ -86,12 +98,27 @@ const html = await U(() => { const f = [window.report, window.reportHTML, typeof
 const rep = typeof html === 'string' ? html : ''; ok('report has the workings', /Floor, roof, window and door U-value calculations/.test(rep) && /Slab on ground/.test(rep) && (rep.match(/class="budr"/g) || []).length >= 4 && /Ground floor U-values/.test(rep), rep.length);
 if (shots) { const q = await b.newPage({ viewport: { width: 900, height: 1200 } }); await q.setContent(rep); const h = q.locator('h3', { hasText: 'Wall U-value calculations' }).first(); await h.scrollIntoViewIfNeeded(); await q.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(x => /^Wall U-value/.test(x.textContent)); h.scrollIntoView() }); await q.screenshot({ path: shots + '/4-report.png' }); await q.evaluate(() => { const h = [...document.querySelectorAll('h3')].find(x => /^Floor, roof/.test(x.textContent)); h.scrollIntoView() }); await q.screenshot({ path: shots + '/5-report.png' }); }
 ok('record survives a save', await U(() => { const c = JSON.parse(JSON.stringify(S)); return !!c.floors[0].bu.g.m.c.layers.length && JSON.stringify(c.floors[0].bu).length }) > 100, await U(() => JSON.stringify(S.floors[0].bu).length + ' characters'));
-await U(() => { F = 0; sel = null; all() }); await p.locator('#edSide [data-uvx=g]').first().click(); ok('remove goes back to the default', await U(() => gfUse(gfParts()[0])) === null);
+await U(() => { F = 0; sel = null; all() }); await p.click('#floors [data-uvp=f]'); await p.locator('#uvP [data-uvx=g]').first().click(); ok('remove goes back to the default', await U(() => gfUse(gfParts()[0])) === null);
 // cancel asks when something changed
 await row('g').click(); await inn('[data-a=cancel]').click(); ok('cancel closes', !await p.evaluate(() => document.getElementById('uvD').open));
 await row('g').click(); await inn('[data-a=add]').click(); await p.keyboard.press('Escape'); ok('Escape asks first', await p.evaluate(() => document.getElementById('uvD').open) && await inn('#dlg').isVisible()); await inn('#dlg-ok').click(); await p.waitForTimeout(50); ok('then leaves', !await p.evaluate(() => document.getElementById('uvD').open));
 // own material
 await row('g').click(); await inn('[data-a=more]').nth(1).click(); await inn('[data-a=savemat]').click(); await inn('#d-name').fill('My board'); await inn('#dlg-ok').click(); ok('own material kept on the device', /My board/.test(await U(() => localStorage.getItem('fs:uv:materials')))); 
+await inn('[data-a=cancel]').click(); if (await inn('#dlg').isVisible()) await inn('#dlg-ok').click(); await shut();
+// on its own, from the assessments and Welcome screens
+const sv = await U(() => { persist(); show('home'); return JSON.stringify(S) }); ok('button beside New assessment', await p.locator('#home [data-uva] + #hNew').count() === 1); if (shots) await p.screenshot({ path: shots + '/9-home.png' });
+await p.click('#home [data-uva]'); ok('every element type', await inn('#i-type option').count() === 14); ok('no "Use this U-value"', !await inn('[data-a=use]').isVisible() && await inn('[data-a=print]').isVisible() && await inn('header [data-a=cancel]').textContent() === 'Close');
+for (const t of ['basewall', 'roofrafter', 'roofflat', 'slab', 'susp', 'exposed', 'basefloor', 'overbase', 'window', 'roofwin', 'gdoor']) { await inn('#i-type').selectOption(t); const u = parseFloat(await inn('#res .k').textContent()); ok('  ' + t, u > 0, u); }
+ok('no survey plan offered for floors', (await inn('#i-type').selectOption('slab'), await inn('#i-ground-geo option').count()) === 2);
+await inn('#i-type').selectOption('roofceil'); await inn('#i-name').fill('Test roof'); const ru = await inn('#res .k').textContent(); if (shots) await p.screenshot({ path: shots + '/10-alone.png' });
+await inn('[data-a=print]').click(); const pv = () => p.evaluate(() => document.getElementById('pvF').srcdoc); await p.waitForTimeout(300); let h1 = await pv();
+ok('prints its own page', /<h1>U-value calculation/.test(h1) && /Test roof/.test(h1) && /budr/.test(h1) && !/DEAP survey/.test(h1) && !/Kitchen/.test(h1.split('</style>')[1]), h1.length); ok('file name', await U(() => fname('html')) === 'U-value-Test-roof.html');
+if (shots) { const q = await b.newPage({ viewport: { width: 900, height: 1200 } }); await q.setContent(await U(() => report({ paged: false }))); await q.screenshot({ path: shots + '/11-alone-print.png', fullPage: true }); await q.close(); }
+await p.click('#pvX'); await p.waitForTimeout(50); ok('survey report is back to normal', await U(() => UVC === null && /DEAP survey report/.test(report({}))) && await p.textContent('#pvD h2') === 'Report preview');
+await inn('header [data-a=cancel]').click(); ok('Close closes', !await p.evaluate(() => document.getElementById('uvD').open)); ok('survey untouched', await U(() => JSON.stringify(S)) === sv);
+await p.click('#hWel'); if (shots) { await p.waitForTimeout(100); await p.screenshot({ path: shots + '/12-welcome.png' }); } await p.click('#welcome [data-uva]'); ok('opens from Welcome where it was left', await inn('#i-name').inputValue() === 'Test roof' && await inn('#res .k').textContent() === ru);
+await inn('[data-a=fresh]').click(); ok('Start again clears it', await inn('#i-name').inputValue() === ''); await inn('#undo').click(); ok('and Undo brings it back', await inn('#i-name').inputValue() === 'Test roof'); await p.keyboard.press('Escape'); ok('Escape closes', !await p.evaluate(() => document.getElementById('uvD').open));
+await U(() => { document.getElementById('welcome').classList.remove('on'); show('edit') }); await row('g').click(); ok('survey mode is back', await inn('[data-a=use]').isVisible() && !await inn('[data-a=print]').isVisible() && !await inn('[data-a=fresh]').isVisible());
 await p.setViewportSize({ width: 820, height: 1180 }); await p.waitForTimeout(100); if (shots) await p.screenshot({ path: shots + '/6-tablet.png' });
 await p.emulateMedia({ colorScheme: 'dark' }); await p.setViewportSize({ width: 1360, height: 900 }); await p.waitForTimeout(100); if (shots) await p.screenshot({ path: shots + '/7-dark.png' });
 ok('no page errors', !errs.length, errs.join('; ')); await b.close(); console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

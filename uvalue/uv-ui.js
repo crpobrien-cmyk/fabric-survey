@@ -1,5 +1,6 @@
 /* U-value calculator pop-up. Adapted from the stand-alone U-value calculator so it runs inside the survey app.
    window.uvOpen({title, types, type, calc, init, plan, semi, used, onUse}) opens it; onUse gets {c, U, Uo}.
+   uvOpen({alone: true, onPrint}) opens it on its own, not tied to a survey. It picks up where it was left on this device.
    It lives in a shadow root, so its styles and the app's styles do not touch each other. */
 (function () {
 const E = window.UEngine, D = window.UData, W = window.UDraw, esc = W.esc, box = document.getElementById('uvD'), root = document.getElementById('uvH').attachShadow({ mode: 'open' }), $ = s => root.querySelector(s), n = E.n, has = E.has;
@@ -142,7 +143,7 @@ function renderForm() {
   if (T.win) h += winHtml(c, T);
   else h += `<section class="s"><h2>Layers</h2><p class="inout">Inside</p>${c.layers.map(layerHtml).join('')}<p class="inout">${T.ground ? 'Ground side' : c.semi.on ? 'Unheated space' : 'Outside'}</p><div class="row" style="margin-top:6px"><button data-a="add">Add layer</button><button data-a="flip">Reverse order</button><button data-a="savebuild">Save as my build-up</button></div></section>`;
   if (T.win) h += '<section class="s"><div class="row"><button data-a="savebuild">Save as my window</button></div></section>';
-  if (T.ground) h += `<section class="s"><h2>Ground and floor size</h2>${groundHtml(c, T)}</section>`; else if (S.o.semi) h += `<section class="s"><h2>Semi-exposed</h2>${semiHtml(c)}</section>`;
+  if (T.ground) h += `<section class="s"><h2>Ground and floor size</h2>${groundHtml(c, T)}</section>`; else if (S.o.semi && !T.win) h += `<section class="s"><h2>Semi-exposed</h2>${semiHtml(c)}</section>`;
   const co = c.corr, corr = (c.type === 'roofflat' ? chk('corr.inv', 'Inverted roof: insulation above the membrane') + (co.inv ? `<div class="f">${num('corr.p', 'Rain, mm per day, Oct to May')}${sel('corr.fx', 'Joints and covering, f·x', [[.04, 'Butt joints, open covering, 0.04'], [.03, 'Rebated joints, open covering, 0.03'], [.02, 'Green roof or cast paving, 0.02'], [.001, 'Water-reducing layer tested as nil, 0.001']], '', 0)}</div><p class="soft">Rain is October to May rainfall from the nearest Met Éireann station, divided by 243 days. 2.5 is a starting figure only; the west is far wetter.</p>` : '') : '') + `<div class="f">${roof ? sel('corr.hatch', 'Loft hatch', [['', 'None'], [.015, 'Uninsulated, 0.015'], [.006, '25 mm insulation, 0.006'], [.003, '50 mm insulation, 0.003']], '', 0) + num('corr.lights', 'Ceiling area cleared of insulation for recessed lights %', '', 'placeholder="0"') : ''}${txt('corr.otherName', 'Other correction')}${num('corr.other', 'ΔU W/m²K')}</div>${chk('corr.skip3', 'Leave corrections out when they total under 3% (allowed by ISO 6946)', 0)}<p class="soft">Air-gap levels and fixings are set in each layer’s details.</p>`;
   if (!T.win) h += sect('corr', 'Corrections', 'Air gaps, fixings, inverted roof, hatches, lights', corr);
   const sf = c.surf; if (!T.win) h += sect('surf', 'Surface resistances', sf.mode === 'std' ? 'Standard values' : sf.mode === 'calc' ? 'Calculated' : 'Entered', `<div class="f">${sel('surf.mode', 'Source', [['std', 'ISO 6946 standard values'], ['calc', 'Calculate, ISO 6946 Annex C'], ['manual', 'Enter values']])}${sf.mode === 'manual' ? num('surf.rsi', 'Inside R<sub>si</sub>') + num('surf.rse', 'Outside R<sub>se</sub>') : ''}${sf.mode === 'calc' ? num('surf.ei', 'Inside emissivity', 'h', 'placeholder="0.9"') + num('surf.ee', 'Outside emissivity', 'h', 'placeholder="0.9"') + num('surf.ti', 'Inside °C', 't', 'placeholder="20"') + num('surf.te', 'Outside °C', 't', 'placeholder="10"') + num('surf.v', 'Wind m/s', 't', 'placeholder="4"') : ''}</div>`);
@@ -204,18 +205,27 @@ let tt; function toast(s) { const t = $('#toast'); t.textContent = s; t.hidden =
 const slim = c => { const o = clone(c); delete o.id; if (!isWin(o)) delete o.win; else { delete o.layers; } if (!(E.TYPES[o.type] || {}).ground) delete o.ground; if (!o.semi.on) o.semi = { on: false }; if (String(o.build).startsWith('use:') || String(o.build).startsWith('my:')) o.build = ''; return o; };
 function load(c) { const b = blank(c.type); S.calc = { ...b, ...clone(c), layers: clone(c.layers || []), ground: { ...GDEF, ...(c.ground || {}) }, semi: { ...b.semi, ...(c.semi || {}) } }; if (isWin(S.calc)) S.calc.win = X.merge(X.WDEF, S.calc.win); }
 window.uvOpen = o => {
+  if (o.alone) o = { title: 'U-value calculator', types: Object.keys(E.TYPES), semi: true, calc: lastAlone(), ...o };
   S.o = { types: ['wall'], used: [], ...o }; S.undo = []; S.open = {}; S.sec = {}; S.dirty = false;
   if (o.calc) load(o.calc); else { S.calc = blank(o.type || S.o.types[0], o.k || 0); const i = o.init || {}; for (const k in i) S.calc[k] = i[k] && typeof i[k] === 'object' ? { ...S.calc[k], ...clone(i[k]) } : i[k]; }
   if (!S.o.semi) S.calc.semi.on = false;
   if (o.plan) { if (!o.calc) S.calc.ground.geo = 'plan'; if (S.calc.ground.geo === 'plan') Object.assign(S.calc.ground, { A: o.plan.A, P: o.plan.P }); }
+  for (const b of root.querySelectorAll('header [data-in]')) b.hidden = (b.dataset.in === 'alone') !== !!o.alone;
+  $('header [data-a=cancel]').textContent = o.alone ? 'Close' : 'Cancel';
   $('#ttl').textContent = o.title || 'U-value'; box.showModal(); $('#wrap').scrollTop = 0; full(); $('#form').scrollTop = $('#out').scrollTop = 0;
 };
 /* the values the app stores: U is what goes into DEAP, Uo is the same without the unheated space */
 window.uvRecord = c => { const r = E.calculate(c), rec = { c: slim(c), U: +r.show, Uo: +r.show }; if (r.semi) rec.Uo = +E.calculate({ ...c, semi: { ...c.semi, on: false } }).show; return rec; };
 function use() { const rec = window.uvRecord(S.calc); if (!isFinite(rec.U) || (!(rec.U > 0) && !(S.calc.ground && S.calc.ground.geo === 'plan'))) { toast('There is no U-value yet. Check the notes above the calculation.'); return; } local.set('target', (S.calc.target || {}).set || 'new'); box.close(); S.o.onUse(rec); }
-function cancel() { if (!S.dirty) { box.close(); return; } ask('Leave without using this U-value?', '<p>The changes to this build-up will be lost.</p>', 'Leave', () => { box.close(); }); }
+/* on its own there is nothing to hand back, so the calculation is kept for next time instead */
+function lastAlone() { const c = local.get('alone'); return c && E.TYPES[c.type] ? c : null; }
+function keepAlone() { if (S.o.alone && S.calc) local.set('alone', slim(S.calc)); }
+addEventListener('visibilitychange', () => { if (document.hidden && box.open) keepAlone(); });
+function print() { const r = E.calculate(S.calc); if (!(r.U > 0)) { toast('There is no U-value yet. Check the notes above the calculation.'); return; } keepAlone(); S.o.onPrint(slim(S.calc)); }
+function cancel() { if (S.o.alone) { keepAlone(); box.close(); return; } if (!S.dirty) { box.close(); return; } ask('Leave without using this U-value?', '<p>The changes to this build-up will be lost.</p>', 'Leave', () => { box.close(); }); }
 const A = {
-  use, cancel,
+  use, cancel, print,
+  fresh: () => edit(c => { const t = c.type; for (const k in c) delete c[k]; Object.assign(c, blank(t)); S.open = {}; }),
   undo: () => { const s = S.undo.pop(); if (s) { S.calc = JSON.parse(s); touch(); full(); } },
   more: d => { S.open[d.i] = !S.open[d.i]; renderForm(); },
   up: d => move(+d.i, -1), down: d => move(+d.i, 1), rm: d => edit(c => { c.layers.splice(d.i, 1); S.open = {}; }),
@@ -251,7 +261,7 @@ root.addEventListener('input', e => {
 });
 root.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
-  if (d.type !== undefined) { edit(c => { const keep = isWin(c) && c.type !== 'gdoor' && t.value !== 'gdoor' && E.TYPES[t.value].win; if (c.name === c.buildName || c.name === E.TYPES[c.type].name) c.name = ''; c.type = t.value; if (!keep) useBuild(c, 0, true); S.open = {}; }); return; }
+  if (d.type !== undefined) { edit(c => { const keep = isWin(c) && c.type !== 'gdoor' && t.value !== 'gdoor' && E.TYPES[t.value].win; if (c.name === c.buildName || c.name === E.TYPES[c.type].name) c.name = ''; c.type = t.value; if (E.TYPES[c.type].win || E.TYPES[c.type].ground) c.semi.on = false; if (!keep) useBuild(c, 0, true); S.open = {}; }); return; }
   if (d.panes !== undefined) { edit(c => { const k = +t.value, g = c.win.glass, u = X.unit(k); g.count = k; g.panes = u.panes.map((p, i) => g.panes[i] || p); g.gaps = k - 1 === g.gaps.length ? g.gaps : u.gaps; }); return; }
   if (d.mywin !== undefined) { edit(c => { if (t.value) putWin('glass', t.value); else delete c.win.glass.matId; }); return; }
   if (d.frame !== undefined) { if (t.value === 'x') return; edit(c => { if (t.value.startsWith('my:')) return putWin('frame', t.value.slice(3)); const f = X.FRAMES[t.value]; c.win.frame = { ...clone(X.WDEF.frame), name: f[0], Uf: f[1], side: f[2], cls: f[3] }; }); return; }

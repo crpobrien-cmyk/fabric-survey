@@ -14,14 +14,14 @@ def R(a, b, n=1):
 
 # ---- libraries, pop-up and code
 libs = ''.join(rd('lib/' + f + '.js').rstrip() + '\n' for f in ('engine', 'window', 'data', 'draw'))
-shell = '<style>' + rd('uv.css') + '</style><div id="app"><header><b id="ttl"></b><button id="undo" data-a="undo">Undo</button><button data-a="cancel">Cancel</button><button class="main" data-a="use">Use this U-value</button></header><div id="wrap"><main id="edit"><div id="form"></div><div id="out"><div id="fig"></div><div id="calc"></div></div></main></div><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div></div>'
+shell = '<style>' + rd('uv.css') + '</style><div id="app"><header><b id="ttl"></b><button id="undo" data-a="undo">Undo</button><button data-a="fresh" data-in="alone">Start again</button><button data-a="cancel">Cancel</button><button class="main" data-a="print" data-in="alone">Print or PDF</button><button class="main" data-a="use" data-in="survey">Use this U-value</button></header><div id="wrap"><main id="edit"><div id="form"></div><div id="out"><div id="fig"></div><div id="calc"></div></div></main></div><dialog id="dlg"></dialog><div id="toast" role="status" hidden></div></div>'
 ui = 'window.UV_HTML=' + json.dumps(shell, ensure_ascii=False).replace('</', '<\\/') + ';\n' + rd('uv-ui.js')
 for t in (libs, rd('uv-ui.js'), rd('uv-app.js')): assert '</script' not in t.lower()
 i = s.index('<script>\n'); s = s[:i] + '<script id="uv-lib">\n' + libs + '</script>\n' + s[i:]
 R('<script>blLoad()</script>', '<script id="uv-ui">\n' + ui + '</script>\n<script>blLoad()</script>')
-R('<dialog id="wdD">', '<dialog id="uvD" aria-label="U-value calculator"><div id="uvH"></div></dialog>\n<dialog id="wdD">')
+R('<dialog id="wdD">', '<dialog id="uvD" aria-label="U-value calculator"><div id="uvH"></div></dialog>\n<dialog id="uvP" aria-labelledby="uvPT"><div class="rfh"><h2 id="uvPT">U-values</h2><button id="uvPX" aria-label="Close">&times;</button></div><div id="uvPB"></div></dialog>\n<dialog id="wdD">')
 R('function wallU(r,i){const K=wcOf(r,i)', rd('uv-app.js').rstrip() + '\nfunction wallU(r,i){const K=wcOf(r,i)')
-R('.wuc{border-collapse:collapse;', '#uvD{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;--b0:var(--card);--slab:var(--bg);--soft:var(--mut);--rule:var(--line);--field:var(--paper);--ok:var(--wn)}#uvH{height:100%}.uvr{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.uvr>div{flex:1 1 130px;min-width:0}.uvr small{display:block;color:var(--mut);font-size:12.5px}.buh{margin:10px 0 2px;font-size:13px}\n.wuc{border-collapse:collapse;')
+R('.wuc{border-collapse:collapse;', '#uvD{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;--b0:var(--card);--slab:var(--bg);--soft:var(--mut);--rule:var(--line);--field:var(--paper);--ok:var(--wn)}#uvH{height:100%}.uvr{display:flex;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.uvr>div{flex:1 1 130px;min-width:0}#uvP{width:min(620px,95vw);max-height:92vh}.uvh{margin:12px 0 0;font-size:15px}.uvr small{display:block;color:var(--mut);font-size:12.5px}.buh{margin:10px 0 2px;font-size:13px}\n.wuc{border-collapse:collapse;')
 s_css = '.wug{break-inside:avoid;margin:0 0 10px}'
 R(s_css, s_css + '.budr{max-width:${P?\'150mm\':\'760px\'};margin:4px 0}.budr svg{width:100%;height:auto;font-family:Arial,sans-serif}.buh{margin:8px 0 2px;font-size:${P?9.5:13}px;break-after:avoid}.wug.bug{break-inside:auto}.bus,.budr{break-inside:avoid}')
 
@@ -45,8 +45,24 @@ R("if(ru>0)tmp.ru=String(ru);else delete tmp.ru;const w=", "if(ru>0)tmp.ru=Strin
 R("if(ru>0)d.ru=String(ru);else delete d.ru;const bx=$('#wdIns .insb');if(bx)insPut(d,insRead(bx),false)}", "if(ru>0)d.ru=String(ru);else delete d.ru;wdBuPut(d);const bx=$('#wdIns .insb');if(bx)insPut(d,insRead(bx),false)}")
 R("function wdUUpd(r,wi){", "function wdBuPut(d){if(WDI.bu){d.bu=WDI.bu;d.wu=String(WDI.bu.U)}else if(buOn(d,'wu')){delete d.bu;delete d.wu}}\nfunction wdUUpd(r,wi){")
 
+# ---- toolbar, Welcome and assessments screens
+R('<button data-pf="heat">Heating</button>', '<button data-pf="heat">Heating</button><button data-uvp="w">Wall U-values</button><button data-uvp="f">Floor U-values</button>')
+R("$('#pfX').onclick=()=>$('#pfD').close();", "$('#uvPX').onclick=()=>$('#uvP').close();$('#pfX').onclick=()=>$('#pfD').close();")
+R('<small>Choose a saved survey file</small></span></button>', '<small>Choose a saved survey file</small></span></button><button data-uva class="big"><b>U</b><span>U-value calculator<small>Work out a wall, roof, floor or window without a survey</small></span></button>')
+R('<button id="hNew" class="on">', '<button data-uva>U-value calculator</button><button id="hNew" class="on">')
+# printing from the calculator on its own: same preview window, its own page
+i = s.rindex('</body>')
+s = s[:i] + """<script>
+{const rep=report,pvb=pvBody;
+report=function(o){return UVC?uvReport(o||{},rep({...o,sec:Object.fromEntries(RSEC.map(([k])=>[k,false]))})):rep.apply(this,arguments)};
+pvBody=function(){if(!UVC)return pvb.apply(this,arguments);$('#pvO').innerHTML='<p class="mut" style="font-size:12px">The drawing and full working of this U-value.</p>'};
+$('#pvD').addEventListener('close',()=>{if(UVC){UVC=null;$('#pvD h2').textContent='Report preview'}})}
+</script>
+""" + s[i:]
+R("const fname=ext=>((S.name||'survey')", "const fname=ext=>((UVC?'U-value '+buName({c:UVC}):S.name||'survey')")
+
 # ---- floor panel
-R("""plan to override one wall.</p>""", """plan to override one wall.</p>${floorUHtml()}""")
+R("""plan to override one wall.</p>""", """plan to override one wall.</p>${floorUNote()}""")
 
 # ---- construction and insulation text for walls
 R("wcOf(r,i).wc,wtOf(r,i,w),wcOf(r,i).wi,wcOf(r,i).witTxt,", "wcBu(r,i).wc,wtOf(r,i,w),wcBu(r,i).wi,wcBu(r,i).witTxt,")
