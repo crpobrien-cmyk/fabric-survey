@@ -34,7 +34,7 @@ tfoot td{font-weight:700}.sc{overflow-x:auto}
 .wl{stroke-width:5;stroke-linecap:round;fill:none}.ext{stroke:var(--ink)}.wl.wx{stroke:var(--wx);stroke-width:5}.wl.ws{stroke:var(--ws);stroke-width:4} .wu{stroke:#94a3b8;stroke-width:3;stroke-dasharray:8 6;stroke-linecap:butt}.wl.wn{stroke:var(--wn);stroke-width:3}.wl.xw{stroke-dasharray:11 7;stroke-linecap:butt}.gap.xg{stroke:var(--xroom)}.int{stroke:var(--mut);stroke-width:2}
 .selw{stroke:var(--acc);stroke-width:11;opacity:.45;stroke-linecap:round;fill:none}
 .hit{stroke:transparent;stroke-width:18;cursor:pointer;fill:none}
-.win{stroke:var(--win);stroke-width:8}.door{stroke:var(--door);stroke-width:8}.op{cursor:pointer}
+.win{stroke:var(--win);stroke-width:8}.door:not(svg){stroke:var(--door);stroke-width:8}.op{cursor:pointer}
 .lb{fill:var(--ink);text-anchor:middle;pointer-events:none}.dl{fill:var(--mut);text-anchor:middle;pointer-events:none}
 .pl *{vector-effect:non-scaling-stroke}
 .crg2 .ovx:not([hidden]){display:contents}.crg2 .ucl{grid-column:1/-1;display:flex;text-align:left}
@@ -4642,7 +4642,7 @@ box.addEventListener('cancel', e => { if (e.target !== box) return; e.preventDef
 </script>
 <script>blLoad()</script>
 <script>
-// installable app: offline cache + persistent storage (build 20261226-203900)
+// installable app: offline cache + persistent storage (build 20261230-133655)
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller){try{toast('A new version of BER Work Book is ready. Close and reopen the app to use it.')}catch(e){}}})})}).catch(()=>{})})}
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 </script><script>
