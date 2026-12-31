@@ -1,0 +1,23 @@
+const open=require('./lib.js'),fs=require('fs');(async()=>{const d=fs.readFileSync('/tmp/w/h.json','utf8'),{b,p}=await open('/tmp/w/new.html');const L=(...a)=>console.log(...a),bad=(n,c)=>L(c?'ok  ':'FAIL',n);
+await p.evaluate(d=>{document.querySelector('#welcome').classList.remove('on');newA(JSON.parse(d));show('dash')},d);
+const snap=()=>p.evaluate(()=>{const o=JSON.parse(JSON.stringify(window.TAV?TAV.o:S));delete o.ta;delete o.gp;delete o.gw;return JSON.stringify(o)});
+await p.evaluate(()=>{persist()});const s0=await snap();
+await p.evaluate(()=>show('grants'));await p.click('#grT3');
+for(const t of ['Attic insulation','External wall insulation','Windows','External doors'])await p.locator('#grB label',{hasText:t}).first().locator('input').click();
+await p.waitForTimeout(300);await p.screenshot({path:'/tmp/w/s-path.png',fullPage:false});
+L((await p.innerText('.taadd')));await p.click('[data-taadd]');await p.waitForTimeout(300);
+L(await p.evaluate(()=>JSON.stringify(S.ta.opts.map(o=>[o.l,o.name,o.up.map(g=>[g.k,g.n,g.els.length,g.u,g.loc])]))));
+bad('original unchanged after add',await snap()===s0);
+L((await p.innerText('#taS')).slice(0,3500));await p.screenshot({path:'/tmp/w/s-ta.png'});
+await p.evaluate(()=>document.querySelector('#taCmp').scrollIntoView());await p.screenshot({path:'/tmp/w/s-ta2.png'});
+// open option
+await p.click('#taS [data-top]');await p.evaluate(()=>taGo(S.ta.opts[0].id,'edit'));await p.waitForTimeout(700);await p.screenshot({path:'/tmp/w/s-opt.png'});L('bar',await p.innerText('#taBar'));
+const h=await p.evaluate(()=>[hliCalc().hli,hliCalc.call(null)&&S.name]);L(h);
+const disp=await p.evaluate(()=>JSON.stringify(S));
+await p.keyboard.press('Delete');await p.keyboard.press('Control+z');await p.mouse.click(640,450);await p.mouse.move(640,450);await p.mouse.down();await p.mouse.move(700,500,{steps:4});await p.mouse.up();await p.mouse.dblclick(640,450);await p.waitForTimeout(600);
+bad('option copy not edited by drag/keys',disp===await p.evaluate(()=>JSON.stringify(S)));bad('no dialog open',await p.evaluate(()=>!document.querySelector('dialog[open]')));bad('original unchanged',await snap()===s0);
+const rep=await p.evaluate(()=>report({}));bad('report banner',/Upgraded version: Option A/.test(rep));
+bad('stored is original',await p.evaluate(()=>{const j=JSON.parse(LJ[ID]);return !/Upgraded/.test(j.name)}));
+await p.click('#taBar [data-tav=""]');bad('back on original',await p.evaluate(()=>!window.TAV));bad('original unchanged 2',await snap()===s0);
+const U=await p.evaluate(()=>{const r=[];for(let i=0;i<50;i++);undo&&0;return 1}).catch(()=>0);
+L(p.errs);await b.close()})();

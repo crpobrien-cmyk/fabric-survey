@@ -1,0 +1,18 @@
+const open=require('./lib.js'),fs=require('fs');(async()=>{const d=fs.readFileSync('/tmp/w/h.json','utf8'),{b,p}=await open('/tmp/w/new.html',{width:1280,height:850});const L=(...a)=>console.log(...a),ok=(n,c,x)=>L(c?'ok  ':'FAIL',n,x??'');
+await p.evaluate(d=>{document.querySelector('#welcome').classList.remove('on');newA(JSON.parse(d));persist();show('ta')},d);
+const R=await p.evaluate(()=>{const EL=taCalc().EL,o={id:'o1',l:'A',name:'deep',v:{ch:'0',fan:'2',lob:'Yes',apt:'0.15',vm:'mvhr',eta:'85',sfp:'0.8',duct:'Rigid',c1:'Block up the living room chimney and seal the register plate.'},up:[]};
+ const by=(k,f)=>{const m=new Map();EL[k].forEach(e=>{const q=f(e);m.set(q,[...(m.get(q)||[]),e])});return[...m.values()]};
+ by('wall',e=>e.con+e.ins+e.u).slice(0,2).forEach((g,i)=>o.up.push({id:'w'+i,k:'wall',els:g.map(e=>e.ref),n:g[0].con,t:'EPS',mm:'100',lam:'0.031',loc:i?'Internal':'External',u:'',gr:'Yes',c:'Take the insulation down past the floor level.'}));
+ EL.roof.forEach((e,i)=>o.up.push({id:'r'+i,k:'roof',els:[e.ref],n:e.con,t:'PIR',mm:'80',lam:'0.022',loc:'Below the rafters',u:'',gr:'No'}));
+ EL.floor.slice(0,1).forEach((e,i)=>o.up.push({id:'f'+i,k:'floor',els:[e.ref],n:e.con,t:'PIR',mm:'100',lam:'0.022',loc:'On top of the slab',u:''}));
+ const W=EL.win.filter(e=>!e.door),D=EL.win.filter(e=>e.door);
+ o.up.push({id:'g1',k:'win',els:W.map(e=>e.ref),n:'All windows',gz:'Triple',fr:'PVC',gap:'16',g:'0.5',u:'0.9'},{id:'g2',k:'win',els:D.map(e=>e.ref),n:'All doors',gz:'Solid door',fr:'PVC',u:'1.0'});
+ S.ta={v:1,d:{name:'Test Homeowner',a1:'1 Test Road',town:'Testtown',co:'Wicklow',fee:'600',pub:'2.61',by:'a',ok:'Yes'},opts:[o,{id:'o2',l:'B',name:'windows only',v:{},up:[{id:'g3',k:'win',els:W.map(e=>e.ref),n:'All windows',gz:'Double low-e',fr:'PVC',u:'1.3'}],cost:'€12,000',pros:'Least disruption',cons:'HLI may stay over 2.3'}],pick:'o1',rec:[]};o.hli='1.72';o.cost='€60,000';o.pros='Warm house\nLow bills';o.cons='Dust and disruption';
+ S.prop.mprn='10012345678';S.prop.ber='101234567';
+ const C=taCalc(),x=C.O[0],B=taBuild(o);const E2=(()=>{const s=S,r={};S=B.X;window.TAV={tmp:1,o:s};const e=(()=>{const T=tables(),H=hliCalc();return{r:T.Roofs.slice(1).map(r=>r[11]),w:[...new Set(T.Openings.slice(1).map(r=>r[4]+' '+r[10]+' '+r[5]))],f:H.fR.map(f=>[f.n,f.u]),W:[...new Set(deapData().WL.filter(w=>(+w.en||0)+(+w.sn||0)>.01).map(w=>w.con+'|'+w.ins+'|'+w.im+'|'+wallU(S.rooms[w.ri],w.wi).U))]}})();S=s;window.TAV=null;return e})();
+ return{hli:[C.F.hli,x.F.hli,x.proj,C.O[1].F.hli],V:C.V,V2:x.V,U:o.up.map(g=>g.k+' '+g.els.length),E2,lost:x.lost,miss:taMissing(),ber:[C.F.b,x.F.b]}});
+L(JSON.stringify(R,null,1));
+await p.evaluate(()=>show('ta'));const dl=p.waitForEvent('download',{timeout:8000}).catch(e=>null);await p.click('[data-tform]');const f=await dl;if(f)await f.saveAs('/tmp/w/form-out.xlsx');L('form',f&&f.suggestedFilename());await p.waitForTimeout(500);L((await p.innerText('#taRec')).slice(0,600));
+L(await p.evaluate(()=>JSON.stringify(taAddr())));
+await p.click('[data-trep]');await p.waitForTimeout(6000);await p.screenshot({path:'/tmp/w/s-rep.png'});
+const html=await p.evaluate(()=>taHomeRep({paged:true}));fs.writeFileSync('/tmp/w/rep.html',html);L(p.errs);await b.close()})();
