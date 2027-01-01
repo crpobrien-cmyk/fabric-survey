@@ -1,6 +1,6 @@
 const open=require('./lib.js'),fs=require('fs');(async()=>{const d=fs.readFileSync('/tmp/w/h.json','utf8'),{b,p}=await open('/tmp/w/new.html');const L=(...a)=>console.log(...a),bad=(n,c)=>L(c?'ok  ':'FAIL',n);
 await p.evaluate(d=>{document.querySelector('#welcome').classList.remove('on');newA(JSON.parse(d));show('dash')},d);
-const snap=()=>p.evaluate(()=>{const o=JSON.parse(JSON.stringify(window.TAV?TAV.o:S));delete o.ta;delete o.gp;delete o.gw;return JSON.stringify(o)});
+const snap=()=>p.evaluate(()=>{const o=JSON.parse(JSON.stringify(window.TAV?TAV.o:S));delete o.ta;delete o.gp;delete o.gw;return JSON.stringify(o,(k,v)=>/^(id|rid|oid|wid)$/.test(k)?undefined:v)});
 await p.evaluate(()=>{persist()});const s0=await snap();
 await p.evaluate(()=>show('grants'));await p.click('#grT3');
 for(const t of ['Attic insulation','External wall insulation','Windows','External doors'])await p.locator('#grB label',{hasText:t}).first().locator('input').click();

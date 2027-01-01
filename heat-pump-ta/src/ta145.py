@@ -6,7 +6,7 @@ def R(a,b,n=1):
   assert s.count(a)==n,(s.count(a),a[:110]);s=s.replace(a,b)
 # an upgraded version on screen is a temporary copy: never saved, never in the undo list
 R("const persist=()=>{if(!ID)return;try{","const persist=()=>{if(!ID||window.TAV)return;try{")
-R("function track(){const j=ser(S)","function track(){if(window.TAV)return;if(window.taStamp)taStamp(S);const j=ser(S)")
+R("function track(){const j=ser(S)","function track(){if(window.TAV)return;if(S.ta&&window.taStamp)taStamp(S);const j=ser(S)")
 R("function applyHist(j){S=des(j);","function applyHist(j){const ta0=S.ta;S=des(j);if(ta0)S.ta=ta0;")
 R("const t0=e.target.dataset||{};\n if(tool==='select'&&t0.rc!=null)","const t0=window.TAV?{}:e.target.dataset||{};\n if(tool==='select'&&t0.rc!=null)")
 # which survey element each table row came from

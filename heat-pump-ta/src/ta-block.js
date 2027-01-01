@@ -13,6 +13,8 @@ const ta=()=>S.ta||(S.ta={v:1,d:{},opts:[],pick:'',rec:[]}),orig=()=>window.TAV?
 
 // ---- hidden ids so an upgrade stays with its wall, window or roof when the survey changes
 window.taStamp=X=>{const go=(L,k)=>{const seen=new Set();(L||[]).forEach(x=>{if(!x[k]||seen.has(x[k]))x[k]=uid();seen.add(x[k])})};go(X.rooms,'rid');(X.rooms||[]).forEach(r=>go(r.ops,'oid'));go(X.items,'id');(X.items||[]).forEach(it=>go(it.rw,'wid'))};
+// ids are only added once a survey uses this section, so opening an old survey never changes it. Undo starts afresh, as older steps have no ids
+const begin=()=>{const first=!S.ta;ta();taStamp(S);if(first){hist.u=[];hist.r=[];hist.last=null;track()}};
 window.taRefs=T=>{const p=Array.prototype.push;T.Roofs.push=function(a){const it=T.cur;a.ref=!it?null:it.kind==='croof'?(x=>x?'cr|'+it.id+'|'+x.s.id:null)(crSecs(it).find(x=>x.lbl===a[3])):it.kind==='cs'?(it.mode==='sun'?'sr|'+it.id:null):/^Crawl space/.test(a[2])?'cw|'+it.id:'rf|'+it.id;return p.call(this,a)};
  T.Openings.push=function(a){const it=T.cur;if(it){const w=it.kind==='roof'&&a[4]==='roof window'?(it.rw||[])[T.rwn++]:null;a.ref=w?'rw|'+it.id+'|'+(w.wid||''):null}return p.call(this,a)}};
 
@@ -92,19 +94,18 @@ const guard=e=>{if(!window.TAV)return;const t=e.target.closest?e.target:null;if(
 ['pointerdown','mousedown','click','beforeinput','change','input'].forEach(k=>window.addEventListener(k,guard,true));
 window.addEventListener('dblclick',e=>{if(window.TAV&&document.body.dataset.view==='edit'&&e.target.closest('svg')){e.preventDefault();e.stopImmediatePropagation()}},true);
 window.addEventListener('keydown',e=>{if(!window.TAV)return;if(e.target.closest&&e.target.closest(LOCK)&&e.key!=='Tab'){e.preventDefault();e.stopImmediatePropagation();return}if(document.body.dataset.view==='edit'&&(/^(Delete|Backspace)$/.test(e.key)||((e.ctrlKey||e.metaKey)&&/^[zycvx]$/i.test(e.key)&&!getSelection().toString()))){e.stopImmediatePropagation();e.preventDefault()}},true);
-const _load=load;load=function(){window.TAV=null;const r=_load.apply(this,arguments);taStamp(S);barUI();return r};
+const _load=load;load=function(){window.TAV=null;const r=_load.apply(this,arguments);if(S.ta)taStamp(S);barUI();return r};
 const _sh=show;show=function(v){if(window.TAV&&(v==='home'||v==='ta')){S=TAV.o;window.TAV=null;sel=null;formsUI()}
- if(v==='ta'){const c=document.body.dataset.view;if(c&&c!=='ta'&&c!=='home')from=c;if(typeof FSM!=='undefined'&&FSM.on)fsToggle(false);persist();document.body.dataset.view='ta';barUI();taUI();return}
+ if(v==='ta'){const c=document.body.dataset.view;if(c&&c!=='ta'&&c!=='home')from=c;if(typeof FSM!=='undefined'&&FSM.on)fsToggle(false);begin();persist();document.body.dataset.view='ta';barUI();taUI();return}
  const r=_sh.apply(this,arguments);barUI();return r};
 const _rf=refresh;let bt=0;refresh=function(){const r=_rf.apply(this,arguments);if(document.body.classList.contains('tahas')){clearTimeout(bt);bt=setTimeout(barUI,500)}return r};
-taStamp(S);
 
 // ---- upgrade path button: turns the ticks and U-values into an option
 window.taAddHtml=sel=>{if(window.TAV)return'';const n=((S.ta||{}).opts||[]).length,q=sel.some(k=>['win','door','attic','cwi','iwi','ewi'].includes(k));return`<div class="taadd"><p><b>Heat pump technical assessment</b><br><span class="mut">${q?'Keep these upgrades as a version of this assessment. The original stays as it is.':'Tick at least one insulation, window or door upgrade to make an upgraded version.'}</span></p>${q?(n<3?'<button class="on" data-taadd="1">Add to technical assessment</button>':'<span class="mut">There are already three options.</span>'):''}<button data-taopen="1">Open technical assessment</button></div>`};
 const LOCT={cwi:'Cavity',iwi:'Internal',ewi:'External',attic:'At ceiling level, between and over the joists'},MN={cwi:'Cavity fill',iwi:'Internal insulation',ewi:'External insulation',attic:'Attic insulation',win:'New windows',door:'New doors'};
 function newOpt(){const T=ta(),l=LET.find(x=>!T.opts.some(o=>o.l===x));if(!l){toast('There are already three options.');return null}const o={id:uid(),l,name:'',up:[],v:{}};T.opts.push(o);T.opts.sort((a,b)=>a.l.localeCompare(b.l));return o}
 const wn=(g,ref)=>{if(ref[0]!=='w')return;const r=S.rooms.find(r=>r.rid===ref.split('|')[1]);if(r)(g.wn=g.wn||{})[ref]=r.pts.length};
-function addFromPath(){taStamp(S);const W=grTA(),EL=elements(),by=new Map(['wall','roof','win'].flatMap(k=>EL[k].map(x=>[x.ref,{...x,k}]))),fin=new Map();let na=0;
+function addFromPath(){begin();const W=grTA(),EL=elements(),by=new Map(['wall','roof','win'].flatMap(k=>EL[k].map(x=>[x.ref,{...x,k}]))),fin=new Map();let na=0;
  W.sel.forEach(k=>{const q=W.g[k];if(!q)return;const w=W.bad[k]||{};q.items.filter(i=>i.on).forEach(i=>{const e=by.get(i.x.ref);if(!e){na++;return}const f=fin.get(e.ref)||{e,m:[],to:9,typ:true};f.m.push(k);f.to=Math.min(f.to,i.to);if(num(w.u)>0||i.own!=null)f.typ=false;fin.set(e.ref,f)})});
  if(!fin.size){toast('Nothing is ticked that can be added.');return}const o=newOpt();if(!o)return;const G=new Map();
  fin.forEach(f=>{const e=f.e,k=[e.k,f.m.join('+'),e.k==='win'?[e.door,e.gl,e.fr].join():[e.con,e.ins,e.imm].join(),e.u,r2(f.to)].join('|');let g=G.get(k);if(!g){const ms=f.m;G.set(k,g={id:uid(),k:e.k,els:[],n:e.k==='win'?(e.door?'Doors':'Windows')+': '+e.gl.toLowerCase():e.con+(e.ins&&e.ins!=='None'?', '+e.ins:''),t:'',mm:'',lam:'',loc:e.k==='win'?'':ms.map(m=>LOCT[m]).join(' and '),u:String(r2(f.to)),ut:f.typ?1:0,ms})}g.els.push(e.ref);wn(g,e.ref)});

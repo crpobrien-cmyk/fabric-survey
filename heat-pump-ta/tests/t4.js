@@ -9,6 +9,7 @@ let r=await p.evaluate(()=>{const C=taCalc();return{u:S.ta.opts[0].up[0],h:[C.F.
 await p.click('#taS [data-tav=""]');await p.evaluate(()=>show('edit'));const h1=await p.evaluate(()=>{const u=S.rooms[0];return hliCalc().hli});
 await p.evaluate(()=>{S.rooms[0].name='Renamed';persist();refresh()});await p.waitForTimeout(400);ok('correction reaches the option',await p.evaluate(()=>{const X=taBuild(S.ta.opts[0]).X;return X.rooms[0].name==='Renamed'}));
 await p.evaluate(()=>document.querySelector('#tools [data-t=undo]').click());await p.waitForTimeout(300);ok('undo keeps the option',await p.evaluate(()=>S.ta&&S.ta.opts.length===1),await p.evaluate(()=>S.rooms[0].name));
+ok('undo right after starting keeps the ids',await p.evaluate(()=>S.rooms.every(r=>r.rid)&&taBuild(S.ta.opts[0]).lost.length===0));
 // lost element
 ok('deleted wall is reported',await p.evaluate(()=>{const id=S.ta.opts[0].up[0].els[0].split('|')[1],s=S.rooms;S.rooms=s.filter(r=>r.rid!==id);const n=taBuild(S.ta.opts[0]).lost.length;S.rooms=s;return n>0}));
 // reload from saved text
