@@ -1,5 +1,5 @@
-// BER Work Book offline cache, build 20270101-095110
-const C='fs-20270101-095110',FILES=["./", "index.html", "data/boilers.js", "manifest.webmanifest", "vendor/xlsx.full.min.js", "vendor/polygon-clipping.umd.min.js", "vendor/paged.polyfill.min.js", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
+// BER Work Book offline cache, build 20270102-162358
+const C='fs-20270102-162358',FILES=["./", "index.html", "data/boilers.js", "manifest.webmanifest", "vendor/xlsx.full.min.js", "vendor/polygon-clipping.umd.min.js", "vendor/paged.polyfill.min.js", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png"];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C&&x.startsWith('fs-')).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('message',e=>{if(e.data==='skip')self.skipWaiting()});

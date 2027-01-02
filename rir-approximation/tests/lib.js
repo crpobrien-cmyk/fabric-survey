@@ -1,0 +1,4 @@
+const {chromium}=require('/opt/node-tools/node_modules/playwright');const fs=require('fs'),V='/tmp/fabric-survey/app/vendor/';
+module.exports=async(file,vp={width:1280,height:850})=>{const b=await chromium.launch(),c=await b.newContext({viewport:vp,acceptDownloads:true}),p=await c.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(String(e.stack||e).slice(0,400)));p.on('console',m=>m.type()==='error'&&p.errs.push(m.text().slice(0,300)));
+await p.route(/^https?:/,r=>{const u=r.request().url(),f=/polygon-clipping/.test(u)?'polygon-clipping.umd.min.js':/xlsx/.test(u)?'xlsx.full.min.js':/paged/.test(u)?'paged.polyfill.min.js':0;f?r.fulfill({path:V+f,contentType:'application/javascript'}):r.abort()});
+await p.goto('file://'+file);await p.waitForFunction(()=>!!window.polygonClipping);return{b,p}};
