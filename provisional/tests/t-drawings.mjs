@@ -1,0 +1,12 @@
+import d from './drawings.mjs'; import bg from './drawings-background.mjs';
+const M=new Map();globalThis.__fsGetStore=()=>({set:async(k,v,o)=>M.set(k,{v,m:o?.metadata||{}}),setJSON:async(k,v,o)=>M.set(k,{v:JSON.stringify(v),m:o?.metadata||{}}),get:async(k,o)=>{const x=M.get(k);return !x?null:o?.type==='json'?JSON.parse(x.v):x.v},getMetadata:async k=>M.has(k)?{metadata:M.get(k).m}:null,delete:async k=>{M.delete(k)},list:async({prefix})=>({blobs:[...M.keys()].filter(k=>k.startsWith(prefix)).map(key=>({key}))})});
+let sent,next;globalThis.__fsClaude={beta:{messages:{stream:a=>{sent=a;return{finalMessage:async()=>{if(next instanceof Error)throw next;return next}}}}}};
+const rq=(q,b,k='k')=>new Request('https://x/f?'+q,{method:'POST',headers:{'x-sync-key':k},body:b}),J=async r=>[r.status,await r.json()];let bad=0;const ok=(n,c)=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n)};
+process.env.SYNC_KEY='k';ok('needs the API key',(await J(await d(rq('op=image','x'))))[1].error.includes('ANTHROPIC_API_KEY'));process.env.ANTHROPIC_API_KEY='a';
+ok('wrong key',(await d(rq('op=image','x','no'))).status===401);ok('only JPEG',(await d(rq('op=image','xx'))).status===400);
+const go=async()=>{const i=(await J(await d(rq('op=image',new Uint8Array([255,216,1,2])))))[1].id;const j=(await J(await d(rq('op=start',JSON.stringify({prompt:'p',images:[i]})))))[1].job;return j};
+M.set('img/old',{v:'',m:{t:1}});let j=await go();ok('old pages are cleared',!M.has('img/old'));ok('waiting',(await J(await d(rq('op=result&job='+j))))[1].state==='waiting');
+next={stop_reason:'end_turn',content:[{type:'thinking'},{type:'text',text:'{"a":1}'}]};await bg(rq('',JSON.stringify({job:j}),'no'));ok('background needs the key',!sent);await bg(rq('',JSON.stringify({job:j})));let r=(await J(await d(rq('op=result&job='+j))))[1];ok('answer comes back',r.state==='done'&&r.text==='{"a":1}'&&sent.messages[0].content[0].source.data==='/9gBAg==');ok('nothing is kept',M.size===0);
+j=await go();next=Object.assign(new Error('x'),{status:401});await bg(rq('',JSON.stringify({job:j})));r=(await J(await d(rq('op=result&job='+j))))[1];ok('refused key is explained',r.stop&&/refused/.test(r.error)&&M.size===0);
+j=await go();next={stop_reason:'refusal',content:[]};await bg(rq('',JSON.stringify({job:j})));ok('refusal',/declined/.test((await J(await d(rq('op=result&job='+j))))[1].error));
+console.log(bad?'FAILED':'ALL OK');

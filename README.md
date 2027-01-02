@@ -21,3 +21,9 @@ In Netlify add the environment variables `MAGICPLAN_KEY` (API key) and `MAGICPLA
 Both come from magicplan Cloud > API & Integrations. They stay on the server, and the function only reads from magicplan.
 The import uses the same sync key as Sync, so enter that on the device first.
 The keys are read when the site is deployed, so redeploy after adding or changing them. A pull request's test copy uses each key's "previews" value where one is set, and that can differ from the live one.
+
+## Provisional BER from drawings
+"Provisional BER" on the Welcome screen reads house plans (PDF, JPG, PNG, DXF) with Claude and draws the house.
+In Netlify add the environment variable `ANTHROPIC_API_KEY` (an API key from platform.claude.com, paid per use), then redeploy.
+The key stays on the server. The pages are sent to Anthropic to be read and are deleted from Netlify as soon as the answer is ready.
+It uses the same sync key as Sync. Source, patch script and tests: `provisional/`.
